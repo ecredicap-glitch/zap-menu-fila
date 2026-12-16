@@ -1,24 +1,42 @@
-# Zap Menu & Fila
+# FilaPronta
 
-Crie um app que conecte whatsapp de pizzarias e lanchonetes, a um cardápio digital com conexão as um sistema próprio ou a um pdv já existente, com agente de atendimento e estipulação de tempo de espera e fila
+Plataforma independente para cardápio digital, pedidos, acompanhamento e atendimento pelo WhatsApp de lojas de alimentação. O código-fonte e o deploy são mantidos neste repositório; Lovable não é necessário para desenvolver ou operar a aplicação.
 
-This project was built with [Lovable](https://lovable.dev).
+## Desenvolvimento local
 
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/ae7043c2-9f8d-420c-aba8-d876a0e2cc68).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Requisitos: Node.js 22 ou mais recente e npm.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
+```
+
+Configure as variáveis do servidor conforme [`docs/operacao.md`](docs/operacao.md). Para desenvolver sem chamar serviços reais, use valores locais dedicados e uma base Supabase de teste.
+
+## Banco de dados
+
+As migrations revisadas estão em `drizzle/migrations`. Configure `SUPABASE_DB_URL` com a connection string de migração do banco de destino e execute:
+
+```sh
+npm run db:migrate
+```
+
+Não rode migrations de desenvolvimento diretamente na base de produção sem backup e revisão.
+
+## Publicação no Cloudflare Workers
+
+Configure os segredos de produção listados em [`docs/operacao.md`](docs/operacao.md), autentique o Wrangler e publique:
+
+```sh
+npm run deploy:cloudflare
+```
+
+O deploy não provisiona nem migra o Supabase, não conecta uma instância do WhatsApp e não configura um domínio. Esses passos são separados.
+
+## Verificações
+
+```sh
+npm run lint
+npm test
+npm run build
 ```

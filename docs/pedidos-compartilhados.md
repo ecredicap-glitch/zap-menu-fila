@@ -2,27 +2,40 @@
 
 ## Fluxo implementado
 
-- A página `/loja/:slug` carrega loja, cardápio e adicionais ativos do Supabase.
-- O checkout público envia IDs de itens/opções e dados de contato. A RPC `create_customer_order` valida a loja, recalcula os valores e grava pedido, itens e histórico em uma transação.
-- Pedidos web recebem uma chave idempotente e um token de acompanhamento aleatório. A rota `/api/orders/tracking/:token` retorna apenas o resumo necessário ao cliente.
-- O painel autenticado carrega pedidos/conversas da loja do usuário, acompanha alterações por Realtime e avança o status usando `change_order_status`.
-- O webhook Evolution valida segredo e instância, deduplica eventos, grava mensagens e usa o gateway de IA no servidor para coletar os dados do pedido. Só grava o pedido após o cliente responder afirmativamente ao resumo determinístico; a gravação usa a mesma RPC do checkout.
+- `/loja/:slug` carrega a loja, categorias, itens e adicionais ativos do Supabase.
+- O checkout envia IDs de itens/opções e dados de contato. A RPC `create_customer_order` valida a loja, recalcula valores e grava pedido, itens e histórico em uma transação.
+- Pedidos web recebem chave idempotente e token aleatório de acompanhamento. `/api/orders/tracking/:token` retorna somente o resumo necessário ao cliente.
+- O painel autenticado carrega pedidos e conversas da loja do usuário, recebe atualizações por Realtime e altera status pela RPC `change_order_status`.
+- O webhook do Evolution valida segredo e instância, deduplica mensagens, usa um endpoint de IA compatível com OpenAI configurável no servidor e só cria o pedido após confirmação explícita do resumo determinístico.
 
-## Configuração do servidor
+## Variáveis de ambiente
 
-Cadastre estes valores no ambiente de servidor/Cloudflare Secrets. Não use `VITE_` nos nomes das chaves secretas.
+### Runtime do Worker
 
 - `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `LOVABLE_API_KEY`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (secret)
+- `VITE_SUPABASE_URL` (pública)
+- `VITE_SUPABASE_PUBLISHABLE_KEY` (pública)
 - `EVOLUTION_API_URL`
-- `EVOLUTION_API_KEY`
-- `EVOLUTION_WEBHOOK_SECRET`
+- `EVOLUTION_API_KEY` (secret)
+- `EVOLUTION_WEBHOOK_SECRET` (secret)
+- `AI_API_KEY` (secret; credencial do provedor OpenAI-compatible escolhido)
+- `AI_API_URL` (opcional; padrão `https://api.openai.com/v1`)
+- `AI_MODEL` (opcional; padrão `gpt-4o-mini`)
 
-O login do painel também depende das variáveis públicas de autenticação Supabase já usadas pelo projeto: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`.
+Não coloque `SUPABASE_SERVICE_ROLE_KEY`, `EVOLUTION_API_KEY` nem `AI_API_KEY` em variáveis com prefixo `VITE_`. O runtime de IA não depende do Lovable; usa endpoint e credencial configuráveis.
 
-Configure o Evolution para enviar eventos de novas mensagens (`MESSAGES_UPSERT`) para `/api/whatsapp/webhook` com o cabeçalho `x-webhook-secret` igual ao segredo cadastrado no servidor e o nome da instância correspondente a `establishment_integrations.external_account_id`.
+### Operação de migrations
 
-## Banco
+`SUPABASE_DB_URL` é a connection string PostgreSQL do banco de destino e só é necessária para rodar migrations a partir do ambiente de manutenção. Não a configure como secret do Worker. Rode `npm run db:migrate` depois de revisar o destino e garantir backup.
 
-A migration `0014_atomic_customer_orders.sql` adiciona a chave idempotente, o rascunho de pedido na conversa e a RPC transacional. A migration está versionada localmente e **ainda não foi aplicada**. Aplicar em produção somente pelo processo normal de revisão e deploy do projeto.
+## WhatsApp Evolution
+
+Configure eventos de novas mensagens (`MESSAGES_UPSERT`) para `https://<dominio>/api/whatsapp/webhook`. Envie `x-webhook-secret` com o mesmo segredo configurado no Worker. Em `establishment_integrations`, associe a loja a `provider = 'whatsapp'`, `status = 'connected'` e `external_account_id` igual ao nome da instância. O endpoint de envio `/api/whatsapp/reply` usa a mesma integração.
+
+## Pendências de produção conhecidas
+
+- A migration `0014_atomic_customer_orders.sql` foi criada e versionada, mas não aplicada ao banco de produção.
+- A tela de operação ainda não oferece fluxo completo de onboarding/configuração de loja e cardápio; essa preparação exige cadastro administrativo no banco.
+- Pagamento online não está integrado. O pedido pode ser operado como pagamento combinado na entrega/retirada, mas cobrança online requer integração própria.

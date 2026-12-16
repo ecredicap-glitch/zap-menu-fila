@@ -50,17 +50,16 @@ async function sendEvolutionText(baseUrl: string, apiKey: string, instance: stri
   return await response.json() as { key?: { id?: string } };
 }
 
-async function getAssistantReply(apiKey: string, messages: Array<{ role: "user" | "assistant"; content: string }>, menu: unknown): Promise<AssistantResult> {
-  const gateway = (process.env["LOVABLE_AI_GATEWAY_URL"] ?? "https://ai.gateway.lovable.dev/v1").replace(/\/+$/, "");
-  const response = await fetch(`${gateway}/chat/completions`, {
+async function getAssistantReply(apiUrl: string, apiKey: string, model: string, messages: Array<{ role: "user" | "assistant"; content: string }>, menu: unknown): Promise<AssistantResult> {
+  const endpoint = `${apiUrl.replace(/\/+$/, "")}/chat/completions`;
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
-      "Lovable-API-Key": apiKey,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "google/gemini-3.7-flash",
+      model,
       response_format: { type: "json_object" },
       messages: [
         {
@@ -72,7 +71,7 @@ async function getAssistantReply(apiKey: string, messages: Array<{ role: "user" 
     }),
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error(`Lovable AI Gateway failed (${response.status})`);
+  if (!response.ok) throw new Error(`AI provider request failed (${response.status})`);
   const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const content = data.choices?.[0]?.message?.content;
   if (!content || content.length > 8_000) throw new Error("AI returned an invalid response");
@@ -145,7 +144,7 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
             .upsert({ establishment_id: integration.establishment_id, phone, name: customerName }, { onConflict: "establishment_id,phone" }).select("id").single();
           if (customerError) throw customerError;
 
-          const db = admin as unknown as any;
+          const db = admin as unknown as import("@supabase/supabase-js").SupabaseClient;
           const { data: conversation, error: conversationError } = await db.from("conversations")
             .upsert({ establishment_id: integration.establishment_id, customer_id: customer.id, whatsapp_contact: remoteJid, mode: "agent", last_message_at: new Date().toISOString(), last_customer_message_at: new Date().toISOString() }, { onConflict: "establishment_id,whatsapp_contact" })
             .select("id, mode, order_draft").single();
@@ -195,13 +194,15 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
             const created = order as { code: string; tracking_token: string; estimated_wait_max: number };
             assistantText = `Pedido ${created.code} confirmado! Previsão de até ${created.estimated_wait_max} min. Acompanhe por este link: ${new URL(`/acompanhar?token=${encodeURIComponent(created.tracking_token)}`, new URL(request.url).origin).toString()}`;
           } else {
-            const apiKey = process.env["LOVABLE_API_KEY"];
-            if (!apiKey || !evolutionUrl || !evolutionKey) throw new Error("WhatsApp AI/Evolution server secrets are not configured");
+            const aiApiKey = process.env["AI_API_KEY"];
+            const aiApiUrl = process.env["AI_API_URL"] ?? "https://api.openai.com/v1";
+            const aiModel = process.env["AI_MODEL"] ?? "gpt-4o-mini";
+            if (!aiApiKey || !evolutionUrl || !evolutionKey) throw new Error("WhatsApp AI/Evolution server secrets are not configured");
 
             const { data: history, error: historyError } = await admin.from("messages").select("direction, body, created_at")
               .eq("conversation_id", conversation.id).order("created_at", { ascending: false }).limit(16);
             if (historyError) throw historyError;
-            const aiResult = await getAssistantReply(apiKey, (history ?? []).reverse().map((message) => ({
+            const aiResult = await getAssistantReply(aiApiUrl, aiApiKey, aiModel, (history ?? []).reverse().map((message) => ({
               role: message.direction === "inbound" ? "user" as const : "assistant" as const,
               content: message.body.slice(0, 4000),
             })), menu);
