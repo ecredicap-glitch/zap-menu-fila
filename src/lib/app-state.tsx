@@ -106,7 +106,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       customerName: input.customerName,
       customerPhone: input.customerPhone,
       deliveryType: input.deliveryType,
-      address: input.address,
+      ...(input.address !== undefined ? { address: input.address } : {}),
       status: "recebido",
       items: input.items,
       total: Number(total.toFixed(2)),

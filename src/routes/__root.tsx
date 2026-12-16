@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AppStateProvider } from "../lib/app-state";
+import { ThemeProvider } from "../components/theme-toggle";
 
 function NotFoundComponent() {
   return (
@@ -86,6 +87,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap",
+      },
       {
         rel: "stylesheet",
         href: appCss,
@@ -103,6 +110,11 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{const stored=localStorage.getItem("filaPronta:theme");const cookie=document.cookie.match(/(?:^|;\\s*)filaProntaTheme=(light|dark)(?:;|$)/);document.documentElement.dataset.theme=stored||cookie?.[1]||"dark"}catch{document.documentElement.dataset.theme="dark"}`,
+          }}
+        />
         <HeadContent />
       </head>
       <body>
@@ -118,10 +130,12 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AppStateProvider>
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Outlet />
-      </AppStateProvider>
+      <ThemeProvider>
+        <AppStateProvider>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </AppStateProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

@@ -1,25 +1,34 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Clock,
   Minus,
   Plus,
+  ShoppingBag,
   ShoppingCart,
-  ArrowLeft,
   CheckCircle2,
   Trash2,
+  MapPin,
+  ArrowRight,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useAppState } from "../lib/app-state";
 import { MenuItem, OrderItem } from "../lib/demo-store";
+import { ThemeToggle } from "../components/theme-toggle";
 
 export const Route = createFileRoute("/cardapio")({
-  component: CardapioPage,
+  component: () => <CardapioPage />,
 });
 
-function CardapioPage() {
+export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger", storeSlug }: { storeName?: string; storeSlug?: string }) {
   const { categories, menuItems, createOrder, getQueueEstimate } = useAppState();
   const navigate = useNavigate();
 
+  const [storeName, setStoreName] = useState(initialStoreName);
+  const [remoteMenu, setRemoteMenu] = useState<{ categories: typeof categories; items: MenuItem[] } | null>(null);
+  const [menuLoadError, setMenuLoadError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [cart, setCart] = useState<OrderItem[]>([]);
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string[]>>({});
@@ -29,9 +38,29 @@ function CardapioPage() {
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!storeSlug) return;
+    const controller = new AbortController();
+    fetch(`/api/store/${encodeURIComponent(storeSlug)}`, { signal: controller.signal })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Não foi possível carregar esta loja.");
+        setStoreName(payload.store.name);
+        setRemoteMenu({ categories: payload.categories, items: payload.items });
+      })
+      .catch((loadError: unknown) => {
+        if (controller.signal.aborted) return;
+        setMenuLoadError(loadError instanceof Error ? loadError.message : "Não foi possível carregar esta loja.");
+      });
+    return () => controller.abort();
+  }, [storeSlug]);
+
+  const activeCategories = remoteMenu?.categories ?? categories;
+  const activeMenuItems = remoteMenu?.items ?? menuItems;
+
   const estimate = getQueueEstimate(20);
 
-  const visibleItems = menuItems.filter(
+  const visibleItems = activeMenuItems.filter(
     (item) =>
       item.available &&
       (selectedCategory === "all" || item.categoryId === selectedCategory)
@@ -91,8 +120,16 @@ function CardapioPage() {
   };
 
   const cartTotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  const handleCheckout = (e: React.FormEvent) => {
+  const foodImages: Record<string, string> = {
+    "pizza-margherita": "/images/pizza-margherita.jpg",
+    "pizza-portuguesa": "/images/pizza-portuguesa.jpg",
+    "smash-burger": "/images/smash-burger.jpg",
+    "frango-sanduiche": "/images/frango-sanduiche.jpg",
+  };
+
+  const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     if (cart.length === 0) {
@@ -108,296 +145,325 @@ function CardapioPage() {
       return;
     }
 
+    if (storeSlug) {
+      setSubmitting(true);
+      try {
+        const response = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slug: storeSlug,
+            customerName: customerName.trim(),
+            customerPhone: customerPhone.trim(),
+            fulfillment: deliveryType === "entrega" ? "delivery" : "pickup",
+            address: deliveryType === "entrega" ? address.trim() : undefined,
+            items: cart.map((item) => ({
+              menuItemId: item.menuItemId,
+              quantity: item.quantity,
+              selectedOptions: (activeMenuItems.find((menuItem) => menuItem.id === item.menuItemId)?.options ?? [])
+                .filter((option) => item.selectedOptions.includes(option.name))
+                .map((option) => option.id),
+            })),
+            requestId,
+          }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Não foi possível confirmar o pedido.");
+        const token = payload.order?.tracking_token;
+        if (typeof token !== "string") throw new Error("O pedido foi criado, mas não recebemos o link de acompanhamento.");
+        setCart([]);
+        setRequestId(crypto.randomUUID());
+        await navigate({ to: "/acompanhar", search: { token, code: "" } });
+      } catch (checkoutError: unknown) {
+        setError(checkoutError instanceof Error ? checkoutError.message : "Não foi possível confirmar o pedido.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const order = createOrder({
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       deliveryType,
-      address: deliveryType === "entrega" ? address.trim() : undefined,
+      ...(deliveryType === "entrega" ? { address: address.trim() } : {}),
       items: cart,
       source: "cardapio",
     });
 
     setCart([]);
-    navigate({ to: "/acompanhar", search: { code: order.code } });
+      navigate({ to: "/acompanhar", search: { code: order.code, token: "" } });
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+    <div className="min-h-screen bg-luxury-surface-base pb-24 text-luxury-text-primary lg:pb-8">
+      <header className="sticky top-0 z-30 border-b border-luxury-border-subtle bg-luxury-surface-card/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <a
+              href={storeSlug ? `/loja/${storeSlug}` : "/"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-luxury-accent text-sm font-black text-luxury-text-primary shadow-none"
+              aria-label="Voltar ao início"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Início
-            </Link>
-            <div>
-              <h1 className="text-lg font-bold">Cardápio Digital</h1>
-              <p className="text-xs text-slate-500">
-                Pizzaria & Burger Demo • Fila atual: {estimate.activeOrdersCount}{" "}
-                pedidos (~{estimate.estimatedWaitMinutes} min)
+              FP
+            </a>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-extrabold tracking-tight sm:text-base">
+                {storeName}
+              </h1>
+              <p className="truncate text-[11px] text-luxury-text-body">
+                Cardápio digital • feito na hora
               </p>
             </div>
           </div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700">
-            <Clock className="h-3.5 w-3.5" />
-            Espera: {estimate.estimatedWaitMinutes} min
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-2 rounded-md bg-luxury-success-layer px-3 py-2 text-[11px] font-bold text-luxury-success-strong sm:text-xs">
+              <span className="h-2 w-2 rounded-md bg-luxury-support-success" />
+              <span className="hidden sm:inline">Fila estimada</span>
+              <Clock className="h-3.5 w-3.5 sm:hidden" />
+              {estimate.estimatedWaitMinutes} min
+            </div>
+            <ThemeToggle compact />
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory("all")}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                selectedCategory === "all"
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
-              }`}
-            >
-              Todos
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                  selectedCategory === cat.id
-                    ? "bg-slate-900 text-white"
-                    : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                {cat.name}
-              </button>
-            ))}
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
+        <section className="fp-hero relative isolate overflow-hidden rounded-2xl bg-luxury-surface-base text-luxury-text-primary">
+          <img
+            src="/images/pizza-hero.jpg"
+            alt="Pizza artesanal recém-saída do forno"
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-15"
+          />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-luxury-surface-base via-luxury-surface-base/95 to-luxury-surface-base/70" />
+          <div className="max-w-2xl px-6 py-9 sm:px-10 sm:py-12">
+            <span className="inline-flex items-center gap-2 rounded-md border border-luxury-border-subtle bg-luxury-surface-card px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-luxury-accent">
+              <MapPin className="h-3.5 w-3.5" />
+              Cardápio de {storeName}
+            </span>
+            <h2 className="mt-4 max-w-xl text-3xl font-black leading-[1.05] tracking-tight sm:text-5xl">
+              Seu próximo favorito está no forno.
+            </h2>
+            <p className="mt-3 max-w-md text-sm leading-6 text-luxury-text-body sm:text-base">
+              Escolha seus pratos, capriche nos adicionais e acompanhe seu pedido em tempo real.
+            </p>
+            <div className="mt-6 inline-flex items-center gap-2 rounded-md bg-luxury-accent-soft px-4 py-2.5 text-xs font-semibold text-luxury-text-primary">
+              <Clock className="h-4 w-4" />
+              Tempo de espera agora: {estimate.estimatedWaitMinutes} min
+            </div>
           </div>
+        </section>
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            {visibleItems.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-bold text-slate-900">{item.name}</h2>
+        <div className="mt-8 grid min-w-0 grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_360px] xl:gap-10">
+          <section>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="fp-kicker">
+                  Feito com carinho
+                </p>
+                <h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">Nosso cardápio</h2>
+                <p className="mt-1 text-sm text-luxury-text-body">Escolha algo gostoso para hoje.</p>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
+                {[
+                  { id: "all", name: "Todos" },
+                  ...activeCategories,
+                ].map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`shrink-0 rounded-md px-4 py-2.5 text-xs font-bold transition ${
+                      selectedCategory === cat.id
+                        ? "border border-luxury-accent bg-luxury-surface-card text-luxury-accent"
+                        : "border border-luxury-border-subtle bg-luxury-surface-card text-luxury-text-body hover:border-luxury-border-subtle hover:bg-luxury-surface-card"
+                    }`}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {menuLoadError ? <div className="fp-card p-8 text-center text-sm font-semibold text-luxury-support-error">{menuLoadError}</div> : !remoteMenu && storeSlug ? <div className="fp-card p-8 text-center text-sm font-semibold text-luxury-text-body">Carregando cardápio…</div> : visibleItems.map((item) => (
+                <article
+                  key={item.id}
+                  className="fp-card group overflow-hidden rounded-md transition duration-200"
+                >
+                  <div className="relative h-44 overflow-hidden bg-luxury-surface-base">
+                    {(item.imageUrl || foodImages[item.id]) ? (
+                      <img
+                        src={item.imageUrl || foodImages[item.id]}
+                        alt={item.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center bg-gradient-to-br from-luxury-accent-soft via-luxury-support-warning/50 to-luxury-support-success/35">
+                        <span className="rounded-md bg-luxury-surface-card/70 p-5 text-luxury-accent" aria-hidden="true"><UtensilsCrossed className="h-8 w-8" /></span>
+                      </div>
+                    )}
                     {item.tag && (
-                      <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-700">
+                      <span className="absolute left-3 top-3 rounded-md bg-luxury-surface-card/95 px-3 py-1.5 text-[10px] font-extrabold text-luxury-accent shadow-none backdrop-blur">
                         {item.tag}
                       </span>
                     )}
-                  </div>
-                  <p className="mt-1.5 text-xs text-slate-600">
-                    {item.description}
-                  </p>
-
-                  {item.options && item.options.length > 0 && (
-                    <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Adicionais
-                      </p>
-                      {item.options.map((opt) => {
-                        const checked = (selectedOptions[item.id] ?? []).includes(
-                          opt.name
-                        );
-                        return (
-                          <label
-                            key={opt.id}
-                            className="flex cursor-pointer items-center justify-between text-xs text-slate-700"
-                          >
-                            <span className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleOption(item.id, opt.name)}
-                                className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
-                              />
-                              {opt.name}
-                            </span>
-                            <span className="font-medium text-slate-500">
-                              + R$ {opt.priceDelta.toFixed(2)}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                  <div>
-                    <span className="text-base font-bold text-slate-900">
-                      R$ {item.price.toFixed(2)}
-                    </span>
-                    <span className="ml-2 text-[11px] text-slate-400">
-                      ~{item.prepMinutes} min
+                    <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-luxury-text-primary/80 px-2.5 py-1.5 text-[10px] font-bold text-luxury-text-primary backdrop-blur">
+                      <Clock className="h-3 w-3" /> {item.prepMinutes} min
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => addToCart(item)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-700"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Adicionar
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
 
-        <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-fit">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <ShoppingCart className="h-4 w-4 text-orange-600" />
-            <h2 className="font-bold text-slate-900">Seu Pedido</h2>
-          </div>
+                  <div className="flex min-h-[260px] flex-col p-4">
+                    <div>
+                      <h3 className="text-base font-extrabold leading-snug">{item.name}</h3>
+                      <p className="mt-1.5 min-h-10 text-xs leading-5 text-luxury-text-body">{item.description}</p>
 
-          {cart.length === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-500">
-              Seu carrinho está vazio. Escolha itens do cardápio ao lado.
-            </p>
-          ) : (
-            <div className="mt-4 space-y-3">
-              {cart.map((item, idx) => (
-                <div
-                  key={`${item.menuItemId}-${idx}`}
-                  className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-slate-900">{item.name}</p>
-                    {item.selectedOptions.length > 0 && (
-                      <p className="text-[11px] text-slate-500">
-                        + {item.selectedOptions.join(", ")}
-                      </p>
-                    )}
-                    <p className="mt-1 font-medium text-slate-700">
-                      R$ {(item.unitPrice * item.quantity).toFixed(2)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => updateQty(idx, -1)}
-                      className="rounded-md border border-slate-200 p-1 hover:bg-slate-100"
-                      aria-label="Diminuir quantidade"
-                    >
-                      {item.quantity === 1 ? (
-                        <Trash2 className="h-3 w-3 text-red-500" />
-                      ) : (
-                        <Minus className="h-3 w-3" />
+                      {item.options && item.options.length > 0 && (
+                        <div className="mt-3 rounded-md bg-luxury-surface-base p-3">
+                          <p className="mb-2 text-[9px] font-extrabold uppercase tracking-[0.16em] text-luxury-text-body">
+                            Deixe do seu jeito
+                          </p>
+                          <div className="space-y-2">
+                            {item.options.map((opt) => {
+                              const checked = (selectedOptions[item.id] ?? []).includes(opt.name);
+                              return (
+                                <label key={opt.id} className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-luxury-text-primary">
+                                  <span className="flex items-center gap-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleOption(item.id, opt.name)}
+                                      className="h-3.5 w-3.5 rounded border-luxury-border-medium accent-luxury-support-success focus:ring-luxury-support-success"
+                                    />
+                                    {opt.name}
+                                  </span>
+                                  <span className="shrink-0 font-semibold text-luxury-text-body">+ R$ {opt.priceDelta.toFixed(2)}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
                       )}
-                    </button>
-                    <span className="w-5 text-center font-semibold">
-                      {item.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQty(idx, 1)}
-                      className="rounded-md border border-slate-200 p-1 hover:bg-slate-100"
-                      aria-label="Aumentar quantidade"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-luxury-border-subtle pt-4">
+                      <div>
+                        <span className="text-lg font-semibold text-luxury-text-primary">R$ {item.price.toFixed(2)}</span>
+                        <p className="text-[10px] font-medium text-luxury-text-tertiary">por unidade</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => addToCart(item)}
+                        className="fp-button-primary !gap-1.5 !px-3.5 !py-2.5 !text-xs"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Adicionar
+                      </button>
+                    </div>
                   </div>
-                </div>
+                </article>
               ))}
             </div>
-          )}
+          </section>
 
-          <form onSubmit={handleCheckout} className="mt-5 space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Seu nome
-              </label>
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Ex: Ana Paula"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-orange-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                WhatsApp
-              </label>
-              <input
-                type="tel"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="(11) 99999-9999"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-orange-500 focus:outline-none"
-              />
+          <aside id="pedido" className="fp-card min-w-0 scroll-mt-24 p-5 lg:sticky lg:top-24">
+            <div className="flex items-center justify-between border-b border-luxury-border-subtle pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-md bg-luxury-accent-subtle text-luxury-accent">
+                  <ShoppingCart className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-extrabold">Seu pedido</h2>
+                  <p className="text-[11px] text-luxury-text-body">{cartItemCount} {cartItemCount === 1 ? "item" : "itens"} selecionados</p>
+                </div>
+              </div>
+              <span className="rounded-md bg-luxury-success-layer px-2.5 py-1 text-[10px] font-extrabold text-luxury-success-strong">{estimate.estimatedWaitMinutes} min</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setDeliveryType("entrega")}
-                className={`rounded-lg border py-2 text-xs font-semibold ${
-                  deliveryType === "entrega"
-                    ? "border-orange-600 bg-orange-50 text-orange-700"
-                    : "border-slate-200 text-slate-600"
-                }`}
-              >
-                Entrega
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeliveryType("retirada")}
-                className={`rounded-lg border py-2 text-xs font-semibold ${
-                  deliveryType === "retirada"
-                    ? "border-orange-600 bg-orange-50 text-orange-700"
-                    : "border-slate-200 text-slate-600"
-                }`}
-              >
-                Retirada
-              </button>
-            </div>
-
-            {deliveryType === "entrega" && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Endereço de entrega
-                </label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Rua, número e bairro"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-orange-500 focus:outline-none"
-                />
+            {cart.length === 0 ? (
+              <div className="py-8 text-center">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-luxury-surface-base text-luxury-text-tertiary">
+                  <UtensilsCrossed className="h-5 w-5" />
+                </span>
+                <p className="mt-3 text-sm font-bold">Seu carrinho está vazio</p>
+                <p className="mt-1 text-xs text-luxury-text-body">Adicione um prato para começar.</p>
+              </div>
+            ) : (
+              <div className="mt-4 max-h-52 space-y-3 overflow-y-auto pr-1">
+                {cart.map((item, idx) => (
+                  <div key={`${item.menuItemId}-${idx}`} className="flex items-start justify-between gap-2 border-b border-luxury-border-subtle pb-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-luxury-text-primary">{item.quantity}× {item.name}</p>
+                      {item.selectedOptions.length > 0 && <p className="mt-0.5 text-[10px] text-luxury-text-body">+ {item.selectedOptions.join(", ")}</p>}
+                      <p className="mt-1 font-semibold text-luxury-text-primary">R$ {(item.unitPrice * item.quantity).toFixed(2)}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button type="button" onClick={() => updateQty(idx, -1)} className="rounded-md border border-luxury-border-subtle p-1.5 text-luxury-text-body hover:bg-luxury-surface-base" aria-label="Diminuir quantidade">
+                        {item.quantity === 1 ? <Trash2 className="h-3 w-3 text-luxury-accent" /> : <Minus className="h-3 w-3" />}
+                      </button>
+                      <span className="w-4 text-center font-bold">{item.quantity}</span>
+                      <button type="button" onClick={() => updateQty(idx, 1)} className="rounded-md border border-luxury-border-subtle p-1.5 text-luxury-text-body hover:bg-luxury-surface-base" aria-label="Aumentar quantidade">
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 
-            {error && (
-              <p className="rounded-lg bg-red-50 p-2 text-xs font-medium text-red-600">
-                {error}
-              </p>
-            )}
+            <form onSubmit={handleCheckout} className="mt-2 space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold text-luxury-text-primary">Seu nome</label>
+                <input type="text" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Ex: Ana Paula" className="mt-1.5 w-full rounded-md border border-luxury-border-subtle bg-luxury-surface-card px-3 py-2.5 text-xs outline-none transition placeholder:text-luxury-text-tertiary focus:border-luxury-accent focus:ring-2 focus:ring-luxury-accent/15" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-luxury-text-primary">WhatsApp</label>
+                <input type="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="(11) 99999-9999" className="mt-1.5 w-full rounded-md border border-luxury-border-subtle bg-luxury-surface-card px-3 py-2.5 text-xs outline-none transition placeholder:text-luxury-text-tertiary focus:border-luxury-accent focus:ring-2 focus:ring-luxury-accent/15" />
+              </div>
 
-            <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-sm font-bold">
-              <span>Total</span>
-              <span>R$ {cartTotal.toFixed(2)}</span>
-            </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setDeliveryType("entrega")} className={`rounded-md border py-2.5 text-xs font-bold transition ${deliveryType === "entrega" ? "border-luxury-support-success bg-luxury-success-layer text-luxury-success-strong" : "border-luxury-border-subtle bg-luxury-surface-card text-luxury-text-body hover:bg-luxury-surface-base"}`}>Entrega</button>
+                <button type="button" onClick={() => setDeliveryType("retirada")} className={`rounded-md border py-2.5 text-xs font-bold transition ${deliveryType === "retirada" ? "border-luxury-support-success bg-luxury-success-layer text-luxury-success-strong" : "border-luxury-border-subtle bg-luxury-surface-card text-luxury-text-body hover:bg-luxury-surface-base"}`}>Retirada</button>
+              </div>
 
-            <button
-              type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 py-3 text-xs font-semibold text-white hover:bg-orange-700"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              Finalizar Pedido
-            </button>
-          </form>
-        </aside>
+              {deliveryType === "entrega" && (
+                <div>
+                  <label className="block text-[11px] font-bold text-luxury-text-primary">Endereço de entrega</label>
+                  <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua, número e bairro" className="mt-1.5 w-full rounded-md border border-luxury-border-subtle bg-luxury-surface-card px-3 py-2.5 text-xs outline-none transition placeholder:text-luxury-text-tertiary focus:border-luxury-accent focus:ring-2 focus:ring-luxury-accent/15" />
+                </div>
+              )}
+
+              {error && <p className="rounded-md bg-luxury-error-layer p-3 text-xs font-semibold text-luxury-accent">{error}</p>}
+
+              <div className="flex items-center justify-between border-t border-luxury-border-subtle pt-4 text-sm font-extrabold">
+                <span>Total</span>
+                <span className="text-lg">R$ {cartTotal.toFixed(2)}</span>
+              </div>
+
+              <button type="submit" disabled={submitting || Boolean(menuLoadError) || Boolean(storeSlug && !remoteMenu)} className="fp-button-primary w-full py-3.5 text-xs disabled:cursor-not-allowed disabled:opacity-60">
+                <CheckCircle2 className="h-4 w-4" /> {submitting ? "Enviando pedido…" : "Finalizar pedido"}
+              </button>
+              <p className="text-center text-[10px] text-luxury-text-tertiary">Acompanhe o preparo em tempo real.</p>
+            </form>
+          </aside>
+        </div>
       </main>
+
+      <a href="#pedido" className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between border-t border-luxury-border-subtle bg-luxury-surface-card/95 px-4 py-3 backdrop-blur lg:hidden">
+        <span className="flex items-center gap-3">
+          <span className="relative flex h-10 w-10 items-center justify-center rounded-md border border-luxury-accent bg-luxury-surface-base text-luxury-accent">
+            <ShoppingBag className="h-4 w-4" />
+            {cartItemCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-md bg-luxury-support-success px-1 text-[9px] font-bold text-luxury-text-primary">{cartItemCount}</span>}
+          </span>
+          <span className="text-left">
+            <span className="block text-[10px] font-semibold text-luxury-text-body">{cartItemCount ? "Ver seu pedido" : "Seu pedido"}</span>
+            <span className="block text-sm font-semibold text-luxury-text-primary">R$ {cartTotal.toFixed(2)}</span>
+          </span>
+        </span>
+        <span className="fp-button-primary !px-4 !py-2.5 !text-xs">
+          {cartItemCount ? "Continuar" : "Escolher"}<ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </a>
     </div>
   );
 }

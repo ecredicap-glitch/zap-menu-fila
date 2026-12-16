@@ -14,7 +14,12 @@ import { Route as AcompanharRouteImport } from './routes/acompanhar'
 import { Route as CardapioRouteImport } from './routes/cardapio'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PainelRouteImport } from './routes/painel'
+import { Route as ApiOrdersRouteImport } from './routes/api/orders'
+import { Route as LojaSlugRouteImport } from './routes/loja.$slug'
+import { Route as ApiStoreSlugRouteImport } from './routes/api/store.$slug'
+import { Route as ApiWhatsappReplyRouteImport } from './routes/api/whatsapp/reply'
 import { Route as ApiWhatsappWebhookRouteImport } from './routes/api/whatsapp/webhook'
+import { Route as ApiOrdersTrackingTokenRouteImport } from './routes/api/orders/tracking.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,10 +46,35 @@ const PainelRoute = PainelRouteImport.update({
   path: '/painel',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOrdersRoute = ApiOrdersRouteImport.update({
+  id: '/api/orders',
+  path: '/api/orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LojaSlugRoute = LojaSlugRouteImport.update({
+  id: '/loja/$slug',
+  path: '/loja/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStoreSlugRoute = ApiStoreSlugRouteImport.update({
+  id: '/api/store/$slug',
+  path: '/api/store/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWhatsappReplyRoute = ApiWhatsappReplyRouteImport.update({
+  id: '/api/whatsapp/reply',
+  path: '/api/whatsapp/reply',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWhatsappWebhookRoute = ApiWhatsappWebhookRouteImport.update({
   id: '/api/whatsapp/webhook',
   path: '/api/whatsapp/webhook',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOrdersTrackingTokenRoute = ApiOrdersTrackingTokenRouteImport.update({
+  id: '/tracking/$token',
+  path: '/tracking/$token',
+  getParentRoute: () => ApiOrdersRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -53,7 +83,12 @@ export interface FileRoutesByFullPath {
   '/cardapio': typeof CardapioRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
+  '/api/orders': typeof ApiOrdersRouteWithChildren
+  '/loja/$slug': typeof LojaSlugRoute
+  '/api/store/$slug': typeof ApiStoreSlugRoute
+  '/api/whatsapp/reply': typeof ApiWhatsappReplyRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
+  '/api/orders/tracking/$token': typeof ApiOrdersTrackingTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -61,7 +96,12 @@ export interface FileRoutesByTo {
   '/cardapio': typeof CardapioRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
+  '/api/orders': typeof ApiOrdersRouteWithChildren
+  '/loja/$slug': typeof LojaSlugRoute
+  '/api/store/$slug': typeof ApiStoreSlugRoute
+  '/api/whatsapp/reply': typeof ApiWhatsappReplyRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
+  '/api/orders/tracking/$token': typeof ApiOrdersTrackingTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -70,7 +110,12 @@ export interface FileRoutesById {
   '/cardapio': typeof CardapioRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
+  '/api/orders': typeof ApiOrdersRouteWithChildren
+  '/loja/$slug': typeof LojaSlugRoute
+  '/api/store/$slug': typeof ApiStoreSlugRoute
+  '/api/whatsapp/reply': typeof ApiWhatsappReplyRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
+  '/api/orders/tracking/$token': typeof ApiOrdersTrackingTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -80,7 +125,12 @@ export interface FileRouteTypes {
     | '/cardapio'
     | '/login'
     | '/painel'
+    | '/api/orders'
+    | '/loja/$slug'
+    | '/api/store/$slug'
+    | '/api/whatsapp/reply'
     | '/api/whatsapp/webhook'
+    | '/api/orders/tracking/$token'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -88,7 +138,12 @@ export interface FileRouteTypes {
     | '/cardapio'
     | '/login'
     | '/painel'
+    | '/api/orders'
+    | '/loja/$slug'
+    | '/api/store/$slug'
+    | '/api/whatsapp/reply'
     | '/api/whatsapp/webhook'
+    | '/api/orders/tracking/$token'
   id:
     | '__root__'
     | '/'
@@ -96,7 +151,12 @@ export interface FileRouteTypes {
     | '/cardapio'
     | '/login'
     | '/painel'
+    | '/api/orders'
+    | '/loja/$slug'
+    | '/api/store/$slug'
+    | '/api/whatsapp/reply'
     | '/api/whatsapp/webhook'
+    | '/api/orders/tracking/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -105,6 +165,10 @@ export interface RootRouteChildren {
   CardapioRoute: typeof CardapioRoute
   LoginRoute: typeof LoginRoute
   PainelRoute: typeof PainelRoute
+  ApiOrdersRoute: typeof ApiOrdersRouteWithChildren
+  LojaSlugRoute: typeof LojaSlugRoute
+  ApiStoreSlugRoute: typeof ApiStoreSlugRoute
+  ApiWhatsappReplyRoute: typeof ApiWhatsappReplyRoute
   ApiWhatsappWebhookRoute: typeof ApiWhatsappWebhookRoute
 }
 
@@ -145,6 +209,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PainelRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/orders': {
+      id: '/api/orders'
+      path: '/api/orders'
+      fullPath: '/api/orders'
+      preLoaderRoute: typeof ApiOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/loja/$slug': {
+      id: '/loja/$slug'
+      path: '/loja/$slug'
+      fullPath: '/loja/$slug'
+      preLoaderRoute: typeof LojaSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/store/$slug': {
+      id: '/api/store/$slug'
+      path: '/api/store/$slug'
+      fullPath: '/api/store/$slug'
+      preLoaderRoute: typeof ApiStoreSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/whatsapp/reply': {
+      id: '/api/whatsapp/reply'
+      path: '/api/whatsapp/reply'
+      fullPath: '/api/whatsapp/reply'
+      preLoaderRoute: typeof ApiWhatsappReplyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/whatsapp/webhook': {
       id: '/api/whatsapp/webhook'
       path: '/api/whatsapp/webhook'
@@ -152,8 +244,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWhatsappWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/orders/tracking/$token': {
+      id: '/api/orders/tracking/$token'
+      path: '/tracking/$token'
+      fullPath: '/api/orders/tracking/$token'
+      preLoaderRoute: typeof ApiOrdersTrackingTokenRouteImport
+      parentRoute: typeof ApiOrdersRoute
+    }
   }
 }
+
+interface ApiOrdersRouteChildren {
+  ApiOrdersTrackingTokenRoute: typeof ApiOrdersTrackingTokenRoute
+}
+
+const ApiOrdersRouteChildren: ApiOrdersRouteChildren = {
+  ApiOrdersTrackingTokenRoute: ApiOrdersTrackingTokenRoute,
+}
+
+const ApiOrdersRouteWithChildren = ApiOrdersRoute._addFileChildren(
+  ApiOrdersRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -161,6 +272,10 @@ const rootRouteChildren: RootRouteChildren = {
   CardapioRoute: CardapioRoute,
   LoginRoute: LoginRoute,
   PainelRoute: PainelRoute,
+  ApiOrdersRoute: ApiOrdersRouteWithChildren,
+  LojaSlugRoute: LojaSlugRoute,
+  ApiStoreSlugRoute: ApiStoreSlugRoute,
+  ApiWhatsappReplyRoute: ApiWhatsappReplyRoute,
   ApiWhatsappWebhookRoute: ApiWhatsappWebhookRoute,
 }
 export const routeTree = rootRouteImport

@@ -15,6 +15,7 @@ export interface MenuItem {
   prepMinutes: number;
   available: boolean;
   tag?: string;
+  imageUrl?: string;
   options?: MenuOption[];
 }
 
@@ -59,7 +60,7 @@ export interface Conversation {
   id: string;
   customerName: string;
   customerPhone: string;
-  status: "ia_ativa" | "aguardando_humano" | "encerrada";
+  status: "ia_ativa" | "aguardando_humano" | "encerrada" | "aberta";
   messages: ChatMessage[];
 }
 

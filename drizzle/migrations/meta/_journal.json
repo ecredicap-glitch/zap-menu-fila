@@ -99,6 +99,13 @@
       "when": 1796414212913,
       "tag": "0013_validate_establishment_name",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797372510246,
+      "tag": "0014_atomic_customer_orders",
+      "breakpoints": true
     }
   ]
 }
