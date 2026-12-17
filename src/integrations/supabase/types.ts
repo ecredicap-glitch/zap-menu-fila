@@ -59,6 +59,7 @@ export type Database = {
           last_customer_message_at: string | null
           last_message_at: string
           mode: string
+          order_draft: Json | null
           updated_at: string
           whatsapp_contact: string
         }
@@ -71,6 +72,7 @@ export type Database = {
           last_customer_message_at?: string | null
           last_message_at?: string
           mode?: string
+          order_draft?: Json | null
           updated_at?: string
           whatsapp_contact: string
         }
@@ -82,6 +84,7 @@ export type Database = {
           last_customer_message_at?: string | null
           last_message_at?: string
           mode?: string
+          order_draft?: Json | null
           updated_at?: string
           whatsapp_contact?: string
         }
@@ -583,6 +586,7 @@ export type Database = {
           estimated_wait_min: number
           fulfillment: Database["public"]["Enums"]["fulfillment_type"]
           id: string
+          idempotency_key: string | null
           manual_wait_adjustment: number
           notes: string | null
           payment_method: string
@@ -608,6 +612,7 @@ export type Database = {
           estimated_wait_min: number
           fulfillment?: Database["public"]["Enums"]["fulfillment_type"]
           id?: string
+          idempotency_key?: string | null
           manual_wait_adjustment?: number
           notes?: string | null
           payment_method?: string
@@ -632,6 +637,7 @@ export type Database = {
           estimated_wait_min?: number
           fulfillment?: Database["public"]["Enums"]["fulfillment_type"]
           id?: string
+          idempotency_key?: string | null
           manual_wait_adjustment?: number
           notes?: string | null
           payment_method?: string
@@ -787,6 +793,20 @@ export type Database = {
       }
       create_establishment: {
         Args: { _kind: string; _name: string }
+        Returns: string
+      }
+      create_establishment_with_menu: {
+        Args: {
+          p_address: string
+          p_category_name: string
+          p_description: string
+          p_item_name?: string | null
+          p_item_preparation_minutes?: number
+          p_item_price_cents?: number | null
+          p_kind: string
+          p_name: string
+          p_phone: string
+        }
         Returns: string
       }
       has_establishment_role: {

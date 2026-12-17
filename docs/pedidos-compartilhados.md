@@ -28,7 +28,7 @@ Não coloque `SUPABASE_SERVICE_ROLE_KEY`, `EVOLUTION_API_KEY` nem `AI_API_KEY` e
 
 ### Operação de migrations
 
-`SUPABASE_DB_URL` é a connection string PostgreSQL do banco de destino e só é necessária para rodar migrations a partir do ambiente de manutenção. Não a configure como secret do Worker. Rode `npm run db:migrate` depois de revisar o destino e garantir backup.
+`SUPABASE_DB_URL` é a connection string PostgreSQL do banco de destino e só é necessária para manutenção. Não a configure no Worker. Neste projeto, não rode `npm run db:migrate` contra produção: o histórico remoto está em `supabase_migrations.schema_migrations`, mas o migrador Drizzle espera sua própria tabela, que não existe no remoto, e tentaria reaplicar o bootstrap. Aplique somente migrations revisadas pela ferramenta de migrations do Supabase, depois de backup e autorização. Veja o plano em [`operacao.md`](operacao.md).
 
 ## WhatsApp Evolution
 
@@ -36,6 +36,8 @@ Configure eventos de novas mensagens (`MESSAGES_UPSERT`) para `https://<dominio>
 
 ## Configuração e pendências de produção
 
-- As migrations `0014_atomic_customer_orders.sql` e `0015_store_onboarding.sql` estão versionadas; precisam ser aplicadas ao banco de produção antes de aceitar pedidos.
+- O histórico remoto inspecionado registra `0000` a `0007`; `orders.idempotency_key`, `conversations.order_draft` e as funções de onboarding ainda dependem de `0012` a `0015`.
+- Não aplique as migrations de demonstração `0008` a `0011` no projeto do piloto. Elas inserem dados fictícios.
+- Aplique `0012` a `0015` em ordem e pela ferramenta de migrations do Supabase, somente após backup e autorização. Não use `npm run db:migrate` no banco remoto.
 - O onboarding do proprietário cria loja, primeira categoria e opcionalmente um produto. Categorias adicionais e opções ainda exigem cadastro administrativo no banco.
 - Pagamento online não está integrado. O pedido pode ser operado como pagamento combinado na entrega/retirada, mas cobrança online requer integração própria.

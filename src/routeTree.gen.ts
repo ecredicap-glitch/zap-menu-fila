@@ -15,6 +15,7 @@ import { Route as CardapioRouteImport } from './routes/cardapio'
 import { Route as ConfigurarLojaRouteImport } from './routes/configurar-loja'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PainelRouteImport } from './routes/painel'
+import { Route as RecuperarSenhaRouteImport } from './routes/recuperar-senha'
 import { Route as ApiOrdersRouteImport } from './routes/api/orders'
 import { Route as LojaSlugRouteImport } from './routes/loja.$slug'
 import { Route as ApiStoreSlugRouteImport } from './routes/api/store.$slug'
@@ -50,6 +51,11 @@ const LoginRoute = LoginRouteImport.update({
 const PainelRoute = PainelRouteImport.update({
   id: '/painel',
   path: '/painel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecuperarSenhaRoute = RecuperarSenhaRouteImport.update({
+  id: '/recuperar-senha',
+  path: '/recuperar-senha',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOrdersRoute = ApiOrdersRouteImport.update({
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/configurar-loja': typeof ConfigurarLojaRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
+  '/recuperar-senha': typeof RecuperarSenhaRoute
   '/api/orders': typeof ApiOrdersRouteWithChildren
   '/loja/$slug': typeof LojaSlugRoute
   '/api/store/$slug': typeof ApiStoreSlugRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/configurar-loja': typeof ConfigurarLojaRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
+  '/recuperar-senha': typeof RecuperarSenhaRoute
   '/api/orders': typeof ApiOrdersRouteWithChildren
   '/loja/$slug': typeof LojaSlugRoute
   '/api/store/$slug': typeof ApiStoreSlugRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/configurar-loja': typeof ConfigurarLojaRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
+  '/recuperar-senha': typeof RecuperarSenhaRoute
   '/api/orders': typeof ApiOrdersRouteWithChildren
   '/loja/$slug': typeof LojaSlugRoute
   '/api/store/$slug': typeof ApiStoreSlugRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/configurar-loja'
     | '/login'
     | '/painel'
+    | '/recuperar-senha'
     | '/api/orders'
     | '/loja/$slug'
     | '/api/store/$slug'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/configurar-loja'
     | '/login'
     | '/painel'
+    | '/recuperar-senha'
     | '/api/orders'
     | '/loja/$slug'
     | '/api/store/$slug'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/configurar-loja'
     | '/login'
     | '/painel'
+    | '/recuperar-senha'
     | '/api/orders'
     | '/loja/$slug'
     | '/api/store/$slug'
@@ -178,6 +190,7 @@ export interface RootRouteChildren {
   ConfigurarLojaRoute: typeof ConfigurarLojaRoute
   LoginRoute: typeof LoginRoute
   PainelRoute: typeof PainelRoute
+  RecuperarSenhaRoute: typeof RecuperarSenhaRoute
   ApiOrdersRoute: typeof ApiOrdersRouteWithChildren
   LojaSlugRoute: typeof LojaSlugRoute
   ApiStoreSlugRoute: typeof ApiStoreSlugRoute
@@ -227,6 +240,13 @@ declare module '@tanstack/react-router' {
       path: '/painel'
       fullPath: '/painel'
       preLoaderRoute: typeof PainelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recuperar-senha': {
+      id: '/recuperar-senha'
+      path: '/recuperar-senha'
+      fullPath: '/recuperar-senha'
+      preLoaderRoute: typeof RecuperarSenhaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/orders': {
@@ -293,6 +313,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConfigurarLojaRoute: ConfigurarLojaRoute,
   LoginRoute: LoginRoute,
   PainelRoute: PainelRoute,
+  RecuperarSenhaRoute: RecuperarSenhaRoute,
   ApiOrdersRoute: ApiOrdersRouteWithChildren,
   LojaSlugRoute: LojaSlugRoute,
   ApiStoreSlugRoute: ApiStoreSlugRoute,

@@ -1,43 +1,33 @@
-# Plano para colocar o FilaPronta no ar
+# Plano de ativação do piloto FilaPronta
 
-Objetivo: colocar um piloto de uma loja real no ar com pedidos digitais, operação no painel e WhatsApp. Não inclui pagamento online; no piloto, pagamento fica combinado na retirada/entrega.
+O código está preparado para o piloto depois dos checks locais. A ativação ainda depende de migrations no Supabase, configuração manual dos serviços, dados reais da loja e autorização do proprietário para qualquer alteração remota. O checklist detalhado está em [`operacao.md`](operacao.md).
 
-## Etapa 1 — Corrigir e preparar a aplicação
+## Preparação local
 
-- [x] Confirmar que o Worker `filapronta` existe na conta Cloudflare conectada.
-- [x] Corrigir erro sintático no histórico e validar os novos passos do onboarding.
-- [x] Garantir onboarding de loja e primeiro produto numa transação; expor cadastro e pausa de itens no painel.
-- [ ] Validar cliente final, painel e webhook com Supabase de staging.
-- [x] Executar TypeScript, lint dos arquivos alterados, testes e build de produção.
+- [x] Implementar fluxo de recuperação de senha e mensagens de Auth em português.
+- [x] Verificar sessão antes de carregar o painel e permitir onboarding somente a usuário autenticado sem loja.
+- [x] Tipar o RPC de onboarding e tratar migration ausente sem exibir erro interno do banco.
+- [x] Documentar que `npm run db:migrate` não é seguro contra o banco remoto atual.
+- [ ] Validar o piloto de ponta a ponta em produção após a configuração e autorização.
 
-## Etapa 2 — Preparar serviços de produção
+## Ações remotas pendentes
 
-- [ ] Confirmar backup e versão/histórico de migrations do projeto Supabase de produção.
-- [ ] Aplicar migrations pendentes somente depois de conferir o banco de destino.
-- [ ] Criar usuário proprietário, loja, membro, categorias, itens e adicionais.
-- [ ] Cadastrar no Worker as variáveis públicas e secrets necessários: Supabase, Evolution API, segredo do webhook e provedor de IA.
-- [ ] Configurar URLs de autenticação e domínio permitido no Supabase.
+- [ ] Fazer backup e aplicar migrations `0012` a `0015` em ordem via ferramenta de migrations Supabase, após autorização explícita.
+- [ ] Não aplicar `0008` a `0011`: são seeds de demonstração.
+- [ ] Revisar Advisor/RLS após as migrations e confirmar as permissões das funções.
+- [ ] Configurar Site URL, allowlist, confirmações e entrega de e-mail Auth.
+- [ ] Configurar variáveis e secrets do Worker Cloudflare e validar domínio HTTPS antes do deploy.
+- [ ] Confirmar se Railway hospeda um serviço auxiliar, pois este repo só configura Cloudflare Workers.
+- [ ] Configurar Evolution/WhatsApp e fornecedor compatível com OpenAI.
+- [ ] Escolher a loja piloto, usuário proprietário e conteúdo real do cardápio.
 
-## Etapa 3 — Publicar e integrar
+## Aceite do piloto
 
-- [ ] Publicar o build validado com `npm run deploy:cloudflare` (aguarda secrets configurados no Worker).
-- [ ] Conferir o domínio e HTTPS.
-- [ ] Configurar Evolution para `MESSAGES_UPSERT` no endpoint público `/api/whatsapp/webhook` e vincular a instância à loja.
+- [ ] Cadastro/confirmação, login, recuperação de senha, logout e bloqueio de `/painel` e `/configurar-loja` sem sessão.
+- [ ] Usuário sem vínculo conclui onboarding e abre o painel; usuário com vínculo retorna ao painel.
+- [ ] Loja, categoria, menu, pedidos, status e Realtime funcionam sob RLS.
+- [ ] Pedido web de retirada e entrega, total calculado no servidor, idempotência e acompanhamento público.
+- [ ] WhatsApp: recebimento, deduplicação, confirmação explícita, pedido único e resposta humana.
+- [ ] Contingência definida para falha de Auth, banco, Worker, WhatsApp ou IA.
 
-## Etapa 4 — Teste de aceite do piloto
-
-- [ ] Login da equipe, isolamento da loja e leitura de pedidos.
-- [ ] Pedido de retirada e entrega pelo cardápio, incluindo adicional.
-- [ ] Mudança de status no painel refletida no acompanhamento do cliente.
-- [ ] WhatsApp: mensagem recebida, resumo, confirmação do cliente, pedido único e resposta com link.
-- [ ] Recusa de webhook com segredo inválido e deduplicação de evento repetido.
-- [ ] Teste em celular e plano de contingência para indisponibilidade.
-
-## Bloqueios que exigem acesso do proprietário
-
-- Credenciais de produção do Supabase e URL de conexão de migração.
-- Credenciais de Evolution API e do provedor de IA.
-- Escolha/confirmação da loja piloto, nome/slug, telefone, endereço, horários, cardápio e responsável pela operação.
-- Backup e autorização do banco de produção antes de aplicar migrations.
-
-O estado dos acessos e pendências deste checkout está em [`operacao.md`](operacao.md). Não registrar valores de secrets neste documento, em issues ou no Git.
+Não há pagamento online. No piloto, pagamento fica combinado na retirada ou entrega.
