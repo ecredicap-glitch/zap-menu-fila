@@ -34,8 +34,8 @@ Não coloque `SUPABASE_SERVICE_ROLE_KEY`, `EVOLUTION_API_KEY` nem `AI_API_KEY` e
 
 Configure eventos de novas mensagens (`MESSAGES_UPSERT`) para `https://<dominio>/api/whatsapp/webhook`. Envie `x-webhook-secret` com o mesmo segredo configurado no Worker. Em `establishment_integrations`, associe a loja a `provider = 'whatsapp'`, `status = 'connected'` e `external_account_id` igual ao nome da instância. O endpoint de envio `/api/whatsapp/reply` usa a mesma integração.
 
-## Pendências de produção conhecidas
+## Configuração e pendências de produção
 
-- A migration `0014_atomic_customer_orders.sql` foi criada e versionada, mas não aplicada ao banco de produção.
-- A tela de operação ainda não oferece fluxo completo de onboarding/configuração de loja e cardápio; essa preparação exige cadastro administrativo no banco.
+- As migrations `0014_atomic_customer_orders.sql` e `0015_store_onboarding.sql` estão versionadas; precisam ser aplicadas ao banco de produção antes de aceitar pedidos.
+- O onboarding do proprietário cria loja, primeira categoria e opcionalmente um produto. Categorias adicionais e opções ainda exigem cadastro administrativo no banco.
 - Pagamento online não está integrado. O pedido pode ser operado como pagamento combinado na entrega/retirada, mas cobrança online requer integração própria.

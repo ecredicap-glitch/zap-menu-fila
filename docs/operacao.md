@@ -7,7 +7,7 @@ Esta lista descreve os passos para um piloto com uma loja real. Nenhum segredo d
 1. Faça backup do banco.
 2. Confirme que as migrations `0000` a `0013` já estão aplicadas. Se esta for uma base nova, aplique o histórico na ordem.
 3. Aplique `0014_atomic_customer_orders.sql` com `SUPABASE_DB_URL` apontando para o projeto certo: `npm run db:migrate`.
-4. Crie o usuário da equipe no Supabase Auth, a loja ativa, os vínculos de membro, categorias, itens e adicionais. No momento, o produto ainda não tem onboarding administrativo completo para criar e configurar uma loja pela interface.
+4. Crie o usuário da equipe no Supabase Auth. Após entrar sem vínculo, o proprietário passa pelo onboarding `/configurar-loja`, que cria a loja, o vínculo, a primeira categoria e (opcionalmente) o primeiro item numa transação. Categorias adicionais e opções de produtos ainda exigem cadastro administrativo no banco.
 5. Confira RLS, realtime para as tabelas de pedidos e mensagens, e Auth URL allowlist para o domínio de produção.
 
 ## 2. Configurar Cloudflare Worker
@@ -40,9 +40,12 @@ Cadastre slug, nome, telefone, endereço, horários, categorias, produtos, preç
 
 Pagamento online ainda não existe no produto. Para o piloto, equipe e cliente devem combinar o pagamento na entrega ou retirada. Não aceite pré-pagamento pelo app até integrar e testar um provedor.
 
-## Estado conhecido neste checkout
+## Estado conhecido neste checkout (17/12/2026)
 
 - Há `SUPABASE_URL` e publishable key no `.env` local; a chave de serviço, conexão SQL de migração, credenciais Evolution e credencial de IA não estão configuradas neste checkout.
-- A migration `0014` ainda aguarda aplicação no banco real.
-- Não há autenticação Cloudflare disponível via Wrangler neste ambiente no momento da preparação.
-- Estes limites impedem aplicar a migration de produção, conectar WhatsApp e publicar de forma segura até que os acessos sejam configurados.
+- As migrations `0014` e `0015` ainda aguardam aplicação no banco real; o onboarding depende da função adicionada em `0015`.
+- Wrangler está autenticado na conta Cloudflare e o Worker `filapronta` tem deployments publicados.
+- `wrangler secret list` retornou vazio para o Worker; ainda é preciso cadastrar secrets de runtime e conferir as variáveis públicas no ambiente.
+- O `.env` local foi retirado do índice Git e segue no disco, ignorado pelo `.gitignore`. O histórico verificado continha somente chaves públicas Supabase.
+- Sem chave de serviço e URL SQL, não é possível aplicar e conferir o banco de produção neste ambiente.
+- Sem secrets de runtime, não se deve substituir a versão atual publicada por esta versão do código.

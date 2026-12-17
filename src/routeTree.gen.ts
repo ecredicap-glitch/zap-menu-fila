@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AcompanharRouteImport } from './routes/acompanhar'
 import { Route as CardapioRouteImport } from './routes/cardapio'
+import { Route as ConfigurarLojaRouteImport } from './routes/configurar-loja'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as ApiOrdersRouteImport } from './routes/api/orders'
@@ -34,6 +35,11 @@ const AcompanharRoute = AcompanharRouteImport.update({
 const CardapioRoute = CardapioRouteImport.update({
   id: '/cardapio',
   path: '/cardapio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfigurarLojaRoute = ConfigurarLojaRouteImport.update({
+  id: '/configurar-loja',
+  path: '/configurar-loja',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/acompanhar': typeof AcompanharRoute
   '/cardapio': typeof CardapioRoute
+  '/configurar-loja': typeof ConfigurarLojaRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
   '/api/orders': typeof ApiOrdersRouteWithChildren
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/acompanhar': typeof AcompanharRoute
   '/cardapio': typeof CardapioRoute
+  '/configurar-loja': typeof ConfigurarLojaRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
   '/api/orders': typeof ApiOrdersRouteWithChildren
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/acompanhar': typeof AcompanharRoute
   '/cardapio': typeof CardapioRoute
+  '/configurar-loja': typeof ConfigurarLojaRoute
   '/login': typeof LoginRoute
   '/painel': typeof PainelRoute
   '/api/orders': typeof ApiOrdersRouteWithChildren
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/'
     | '/acompanhar'
     | '/cardapio'
+    | '/configurar-loja'
     | '/login'
     | '/painel'
     | '/api/orders'
@@ -136,6 +146,7 @@ export interface FileRouteTypes {
     | '/'
     | '/acompanhar'
     | '/cardapio'
+    | '/configurar-loja'
     | '/login'
     | '/painel'
     | '/api/orders'
@@ -149,6 +160,7 @@ export interface FileRouteTypes {
     | '/'
     | '/acompanhar'
     | '/cardapio'
+    | '/configurar-loja'
     | '/login'
     | '/painel'
     | '/api/orders'
@@ -163,6 +175,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcompanharRoute: typeof AcompanharRoute
   CardapioRoute: typeof CardapioRoute
+  ConfigurarLojaRoute: typeof ConfigurarLojaRoute
   LoginRoute: typeof LoginRoute
   PainelRoute: typeof PainelRoute
   ApiOrdersRoute: typeof ApiOrdersRouteWithChildren
@@ -193,6 +206,13 @@ declare module '@tanstack/react-router' {
       path: '/cardapio'
       fullPath: '/cardapio'
       preLoaderRoute: typeof CardapioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/configurar-loja': {
+      id: '/configurar-loja'
+      path: '/configurar-loja'
+      fullPath: '/configurar-loja'
+      preLoaderRoute: typeof ConfigurarLojaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -270,6 +290,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcompanharRoute: AcompanharRoute,
   CardapioRoute: CardapioRoute,
+  ConfigurarLojaRoute: ConfigurarLojaRoute,
   LoginRoute: LoginRoute,
   PainelRoute: PainelRoute,
   ApiOrdersRoute: ApiOrdersRouteWithChildren,

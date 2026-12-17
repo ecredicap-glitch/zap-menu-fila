@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,13 +8,14 @@ import {
   Clock3,
   LogOut,
   MessageSquare,
+  Plus,
   Send,
   UtensilsCrossed,
   UserCheck,
 } from "lucide-react";
 import { useAppState } from "../lib/app-state";
 import { getNextOrderStatus, ORDER_STATUS_LABEL } from "../lib/queue";
-import type { Conversation, Order } from "../lib/demo-store";
+import type { Conversation, MenuItem, Order } from "../lib/demo-store";
 import { supabase } from "../integrations/supabase/client";
 import type { Database } from "../integrations/supabase/types";
 import { ThemeToggle } from "../components/theme-toggle";
@@ -35,8 +36,16 @@ function PainelPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [persistedOrders, setPersistedOrders] = useState<Order[] | null>(null);
   const [persistedConversations, setPersistedConversations] = useState<Conversation[] | null>(null);
+  const [persistedMenuItems, setPersistedMenuItems] = useState<MenuItem[] | null>(null);
+  const [menuCategories, setMenuCategories] = useState<Array<{ id: string; name: string }>>([]);
+  const [establishmentId, setEstablishmentId] = useState("");
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemPrice, setNewItemPrice] = useState("");
+  const [newItemCategoryId, setNewItemCategoryId] = useState("");
+  const [savingMenuItem, setSavingMenuItem] = useState(false);
   const [persistedDbStatuses, setPersistedDbStatuses] = useState<Record<string, string>>({});
   const [storeName, setStoreName] = useState("Pizzaria & Burger");
+  const [storeSlug, setStoreSlug] = useState("");
   const [operationError, setOperationError] = useState("");
 
   useEffect(() => {
@@ -73,10 +82,43 @@ function PainelPage() {
       const establishmentId = memberships?.[0]?.establishment_id;
       if (!establishmentId) {
         if (active) setPersistedOrders([]);
+        await navigate({ to: "/configurar-loja" });
         return;
       }
-      const { data: establishment } = await supabase.from("establishments").select("name").eq("id", establishmentId).maybeSingle();
+      if (active) setEstablishmentId(establishmentId);
+      const { data: establishment } = await supabase.from("establishments").select("name, slug").eq("id", establishmentId).maybeSingle();
       if (active && establishment?.name) setStoreName(establishment.name);
+      if (active && establishment?.slug) setStoreSlug(establishment.slug);
+
+      const [categoryResult, itemResult, optionResult] = await Promise.all([
+        supabase.from("categories").select("id, name").eq("establishment_id", establishmentId).eq("is_active", true).order("sort_order"),
+        supabase.from("menu_items").select("id, category_id, name, description, price_cents, preparation_minutes, is_active, is_featured, image_url").eq("establishment_id", establishmentId).order("sort_order"),
+        supabase.from("item_options").select("id, menu_item_id, name, price_cents").eq("establishment_id", establishmentId).eq("is_active", true),
+      ]);
+      if (categoryResult.error) throw categoryResult.error;
+      if (itemResult.error) throw itemResult.error;
+      if (optionResult.error) throw optionResult.error;
+      if (active) {
+        const categories = categoryResult.data ?? [];
+        setMenuCategories(categories);
+        setNewItemCategoryId((current) => current || categories[0]?.id || "");
+        setPersistedMenuItems((itemResult.data ?? []).map((item) => ({
+          id: item.id,
+          categoryId: item.category_id,
+          name: item.name,
+          description: item.description,
+          price: item.price_cents / 100,
+          prepMinutes: item.preparation_minutes,
+          available: item.is_active,
+          ...(item.is_featured ? { tag: "Destaque" } : {}),
+          ...(item.image_url ? { imageUrl: item.image_url } : {}),
+          options: (optionResult.data ?? []).filter((option) => option.menu_item_id === item.id).map((option) => ({
+            id: option.id,
+            name: option.name,
+            priceDelta: option.price_cents / 100,
+          })),
+        })));
+      }
 
       const { data, error: ordersError } = await supabase
         .from("orders")
@@ -151,7 +193,7 @@ function PainelPage() {
       if (active) setOperationError(error instanceof Error ? error.message : "Não foi possível carregar os pedidos da loja.");
     });
     return () => { active = false; if (channel) void supabase.removeChannel(channel); };
-  }, [authChecked]);
+  }, [authChecked, navigate]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -171,6 +213,53 @@ function PainelPage() {
   } = useAppState();
   const displayOrders = persistedOrders ?? orders;
   const displayConversations = persistedConversations ?? conversations;
+  const displayMenuItems = persistedMenuItems ?? menuItems;
+
+  const toggleMenuAvailability = async (item: MenuItem) => {
+    if (!persistedMenuItems) {
+      toggleMenuItemAvailability(item.id);
+      return;
+    }
+    const available = !item.available;
+    const { error } = await supabase.from("menu_items").update({ is_active: available })
+      .eq("id", item.id).eq("establishment_id", establishmentId);
+    if (error) {
+      setOperationError("Não foi possível atualizar a disponibilidade do produto.");
+      return;
+    }
+    setPersistedMenuItems((current) => current?.map((entry) => entry.id === item.id ? { ...entry, available } : entry) ?? current);
+  };
+
+  const addMenuItem = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!establishmentId || !newItemCategoryId) return;
+    setSavingMenuItem(true);
+    setOperationError("");
+    const { data, error } = await supabase.from("menu_items").insert({
+      establishment_id: establishmentId,
+      category_id: newItemCategoryId,
+      name: newItemName.trim(),
+      price_cents: Math.round(Number(newItemPrice) * 100),
+      preparation_minutes: 20,
+      sort_order: displayMenuItems.length,
+    }).select("id, category_id, name, description, price_cents, preparation_minutes, is_active").single();
+    setSavingMenuItem(false);
+    if (error || !data) {
+      setOperationError("Não foi possível salvar o produto. Confira os dados e tente novamente.");
+      return;
+    }
+    setPersistedMenuItems((current) => [...(current ?? []), {
+      id: data.id,
+      categoryId: data.category_id,
+      name: data.name,
+      description: data.description,
+      price: data.price_cents / 100,
+      prepMinutes: data.preparation_minutes,
+      available: data.is_active,
+    }]);
+    setNewItemName("");
+    setNewItemPrice("");
+  };
 
   const [tab, setTab] = useState<"cozinha" | "cardapio" | "whatsapp">("cozinha");
   const [selectedConvId, setSelectedConvId] = useState(conversations[0]?.id ?? "");
@@ -251,7 +340,10 @@ function PainelPage() {
             <h2 className="mt-2 text-3xl font-black tracking-[-0.06em] sm:text-4xl">Painel de operação</h2>
             <p className="mt-2 text-sm text-luxury-text-body">Acompanhe a fila e mantenha o atendimento em movimento.</p>
           </div>
-          <Link to="/" className="inline-flex items-center gap-2 text-xs font-extrabold text-luxury-text-body hover:text-luxury-accent"><ArrowLeft className="h-3.5 w-3.5" /> Início</Link>
+          <div className="flex flex-wrap items-center gap-4">
+            {storeSlug && <Link to="/loja/$slug" params={{ slug: storeSlug }} className="fp-button-primary !px-4 !py-2.5 text-[11px]">Abrir cardápio público <ArrowRight className="h-3.5 w-3.5" /></Link>}
+            <Link to="/" className="inline-flex items-center gap-2 text-xs font-extrabold text-luxury-text-body hover:text-luxury-accent"><ArrowLeft className="h-3.5 w-3.5" /> Início</Link>
+          </div>
         </div>
 
         <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -311,14 +403,22 @@ function PainelPage() {
           {tab === "cardapio" && (
             <section className="fp-card overflow-hidden">
               <div className="flex flex-col gap-2 border-b border-luxury-border-subtle p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6"><div><p className="fp-kicker">Disponibilidade</p><h3 className="mt-1 text-xl font-extrabold">O que está no cardápio</h3><p className="mt-1 text-xs text-luxury-text-body">Pause um item quando a cozinha precisar de mais tempo.</p></div><span className="rounded-md bg-luxury-success-layer px-3 py-1.5 text-[10px] font-extrabold text-luxury-success-strong">Atualização imediata</span></div>
+              {persistedMenuItems && <form onSubmit={(event) => void addMenuItem(event)} className="grid gap-3 border-b border-luxury-border-subtle p-4 sm:grid-cols-[minmax(0,1fr)_180px_150px_auto] sm:items-end sm:p-6">
+                <label className="text-[11px] font-extrabold">Novo produto<input required minLength={2} maxLength={120} value={newItemName} onChange={(event) => setNewItemName(event.target.value)} className="fp-input mt-2" placeholder="Ex.: Pizza Margherita" /></label>
+                <label className="text-[11px] font-extrabold">Categoria<select required value={newItemCategoryId} onChange={(event) => setNewItemCategoryId(event.target.value)} className="fp-input mt-2">{menuCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+                <label className="text-[11px] font-extrabold">Preço (R$)<input required type="number" min="0.01" step="0.01" value={newItemPrice} onChange={(event) => setNewItemPrice(event.target.value)} className="fp-input mt-2" placeholder="49,90" /></label>
+                <button disabled={savingMenuItem || !menuCategories.length} className="fp-button-primary !justify-center !px-4 disabled:opacity-60" type="submit"><Plus className="h-4 w-4" />{savingMenuItem ? "Salvando" : "Adicionar"}</button>
+              </form>}
+              {operationError && tab === "cardapio" && <p role="alert" className="border-b border-luxury-border-subtle bg-luxury-error-layer px-5 py-3 text-xs font-semibold text-luxury-support-error">{operationError}</p>}
               <div className="divide-y divide-luxury-border-subtle">
-                {menuItems.map((item) => (
+                {displayMenuItems.map((item) => (
                   <div key={item.id} className="flex items-center gap-3 p-4 sm:px-6">
                     <div className="h-14 w-14 shrink-0 overflow-hidden rounded-md bg-luxury-surface-base">{menuImages[item.id] ? <img src={menuImages[item.id]} alt="" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-luxury-text-tertiary"><UtensilsCrossed className="h-5 w-5" /></div>}</div>
                     <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold">{item.name}</p><p className="mt-1 text-[10px] text-luxury-text-body">R$ {item.price.toFixed(2)} · preparo ~{item.prepMinutes} min</p></div>
-                    <button type="button" onClick={() => toggleMenuItemAvailability(item.id)} className={`rounded-md px-3 py-2 text-[10px] font-extrabold transition ${item.available ? "bg-luxury-success-layer text-luxury-success-strong hover:bg-luxury-accent-border" : "bg-luxury-surface-base text-luxury-text-body hover:bg-luxury-border-subtle"}`}>{item.available ? "Disponível" : "Pausado"}</button>
+                    <button type="button" onClick={() => void toggleMenuAvailability(item)} className={`rounded-md px-3 py-2 text-[10px] font-extrabold transition ${item.available ? "bg-luxury-success-layer text-luxury-success-strong hover:bg-luxury-accent-border" : "bg-luxury-surface-base text-luxury-text-body hover:bg-luxury-border-subtle"}`}>{item.available ? "Disponível" : "Pausado"}</button>
                   </div>
                 ))}
+                {persistedMenuItems && displayMenuItems.length === 0 && <p className="p-8 text-center text-sm text-luxury-text-body">Adicione o primeiro produto para publicar o cardápio.</p>}
               </div>
             </section>
           )}

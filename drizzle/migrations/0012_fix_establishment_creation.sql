@@ -11,7 +11,7 @@ BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
   END IF;
-  IF char_length(trim(_name)) < 保护2 OR char_length(trim(_name)) > 80 THEN
+  IF char_length(trim(_name)) < 2 OR char_length(trim(_name)) > 80 THEN
     RAISE EXCEPTION 'Establishment name must have between 2 and 80 characters';
   END IF;
   IF _kind NOT IN ('pizzeria', 'snack_bar') THEN
