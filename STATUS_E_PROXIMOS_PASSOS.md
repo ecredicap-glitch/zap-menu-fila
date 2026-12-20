@@ -43,3 +43,11 @@ O banco remoto não tem a tabela de histórico esperada pelo migrador Drizzle; n
 ## Segurança e limites
 
 Não foram lidos arquivos `.env` nem usados valores de chaves. Nenhuma alteração remota, configuração remota de Auth, aplicação/registro de migrations, comando de reset/pull/push de banco, deploy ou dado de demonstração foi feito. Se uma chave secreta Supabase antiga for encontrada, não a reutilize: deixe o campo local vazio e gere uma nova pelo painel.
+
+## Banco e migrations (atualizado em 19/12/2026)
+
+- Migrations 0000–0007 e 0012–0015 aplicadas no Supabase (projeto filapronta).
+- 0012–0015 aplicadas em versões corrigidas, com idempotência de pedidos por loja, telefone normalizado com DDI 55, limite de 5 lojas por usuário, search_path fixo nas funções e teto de preço no onboarding.
+- 0008–0011 são seeds de demonstração e não foram aplicadas.
+- Não usar `npm run db:migrate` no banco remoto de produção.
+- Migrations novas só entram com revisão e backup.
