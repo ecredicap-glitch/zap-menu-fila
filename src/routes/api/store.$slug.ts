@@ -8,7 +8,7 @@ export const Route = createFileRoute("/api/store/$slug")({
           const { supabaseAdmin } = await import("../../integrations/supabase/client.server");
           const { data: store, error: storeError } = await supabaseAdmin
             .from("establishments")
-            .select("id, name, slug, description, phone, address, opening_hours")
+            .select("id, name, slug, description, phone, address, opening_hours, accepted_payment_methods")
             .eq("slug", params.slug)
             .eq("is_active", true)
             .maybeSingle();

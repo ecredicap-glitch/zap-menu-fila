@@ -52,6 +52,11 @@ export type Database = {
       }
       conversations: {
         Row: {
+          human_until: string | null
+          needs_human: boolean
+          unread_count: number
+          assigned_to: string | null
+          last_message_preview: string | null
           created_at: string
           customer_id: string | null
           establishment_id: string
@@ -65,6 +70,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          human_until?: string | null
+          needs_human?: boolean
+          unread_count?: number
+          assigned_to?: string | null
+          last_message_preview?: string | null
           created_at?: string
           customer_id?: string | null
           establishment_id: string
@@ -77,6 +87,11 @@ export type Database = {
           whatsapp_contact: string
         }
         Update: {
+          human_until?: string | null
+          needs_human?: boolean
+          unread_count?: number
+          assigned_to?: string | null
+          last_message_preview?: string | null
           created_at?: string
           customer_id?: string | null
           establishment_id?: string
@@ -225,6 +240,11 @@ export type Database = {
       }
       establishments: {
         Row: {
+          pix_key: string | null
+          pix_key_type: string | null
+          pix_receiver_name: string | null
+          pix_receiver_city: string | null
+          accepted_payment_methods: string[]
           address: string | null
           cover_url: string | null
           created_at: string
@@ -245,6 +265,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          pix_key?: string | null
+          pix_key_type?: string | null
+          pix_receiver_name?: string | null
+          pix_receiver_city?: string | null
+          accepted_payment_methods?: string[]
           address?: string | null
           cover_url?: string | null
           created_at?: string
@@ -264,6 +289,11 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          pix_key?: string | null
+          pix_key_type?: string | null
+          pix_receiver_name?: string | null
+          pix_receiver_city?: string | null
+          accepted_payment_methods?: string[]
           address?: string | null
           cover_url?: string | null
           created_at?: string
@@ -404,6 +434,8 @@ export type Database = {
       }
       messages: {
         Row: {
+          sender_type: string
+          sender_user_id: string | null
           body: string
           conversation_id: string
           created_at: string
@@ -418,6 +450,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          sender_type?: string
+          sender_user_id?: string | null
           body?: string
           conversation_id: string
           created_at?: string
@@ -431,6 +465,8 @@ export type Database = {
           provider_timestamps?: NonNullable<Json>
         }
         Update: {
+          sender_type?: string
+          sender_user_id?: string | null
           body?: string
           conversation_id?: string
           created_at?: string
@@ -573,6 +609,10 @@ export type Database = {
       }
       orders: {
         Row: {
+          payment_status: string
+          paid_at: string | null
+          paid_by: string | null
+          change_for_cents: number | null
           channel: Database["public"]["Enums"]["order_channel"]
           code: string
           completed_at: string | null
@@ -599,6 +639,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          payment_status?: string
+          paid_at?: string | null
+          paid_by?: string | null
+          change_for_cents?: number | null
           channel?: Database["public"]["Enums"]["order_channel"]
           code?: string
           completed_at?: string | null
@@ -624,6 +668,10 @@ export type Database = {
           wait_reason?: string | null
         }
         Update: {
+          payment_status?: string
+          paid_at?: string | null
+          paid_by?: string | null
+          change_for_cents?: number | null
           channel?: Database["public"]["Enums"]["order_channel"]
           code?: string
           completed_at?: string | null

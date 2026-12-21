@@ -2,6 +2,17 @@
 
 Atualizado em 17/12/2026. Projeto: [ecredicap-glitch/zap-menu-fila](https://github.com/ecredicap-glitch/zap-menu-fila). Supabase: `filapronta` (`yahuctxmjsefqiskgzwy`).
 
+## Consulta operacional de 18/12/2026
+
+- GitHub continua no commit `b825bd2`.
+- Cloudflare publicou a versão 9 do Worker `filapronta` às 14h50 de Brasília. Ela recebe 100% do tráfego. O conector não informou o commit de origem.
+- O histórico do Supabase continua em `0000–0007`. As migrations `0012–0015` seguem pendentes.
+- No Railway existe um serviço chamado Evolution API, com último deploy bem-sucedido em 14/12. A ligação dele ao FilaPronta e o funcionamento do WhatsApp ainda precisam ser validados.
+- A validação das páginas públicas desta versão não foi concluída porque o navegador não recebeu permissão para acessá-las.
+- A consulta ao banco encontrou zero lojas, categorias, produtos, pedidos e registros de integração. A loja piloto e a associação com WhatsApp ainda não foram cadastradas.
+- A [ficha da loja piloto](docs/ficha-loja-piloto.md) reúne os dados necessários e o roteiro de aceite.
+- O GitHub não retornou execução de workflow ou status de CI para `b825bd2`. O Cloudflare também não retornou build associado à versão 9. A origem exata segue sem confirmação.
+
 ## Preparação local
 
 Foram preparadas mudanças para login, recuperação de senha, proteção das rotas `/painel` e `/configurar-loja`, onboarding e mensagens de erro. Também foram atualizados os documentos operacionais e adicionados testes de mapeamento de erros de autenticação.

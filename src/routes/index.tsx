@@ -10,7 +10,7 @@ import {
   Sparkles,
   Workflow,
 } from "lucide-react";
-import { useAppState } from "../lib/app-state";
+
 import { ThemeToggle } from "../components/theme-toggle";
 
 export const Route = createFileRoute("/")({
@@ -18,8 +18,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { getQueueEstimate, orders } = useAppState();
-  const estimate = getQueueEstimate(20);
+
 
   const steps = [
     {
@@ -63,8 +62,8 @@ function Index() {
           </Link>
 
           <nav className="hidden items-center gap-1 sm:flex">
-            <Link to="/loja/$slug" params={{ slug: "forno-e-fila" }} className="rounded-md px-3.5 py-2 text-xs font-bold text-luxury-text-body transition hover:bg-luxury-surface-base">
-              Cardápio
+            <Link to="/login" className="rounded-md px-3.5 py-2 text-xs font-bold text-luxury-text-body transition hover:bg-luxury-surface-base">
+              Para lojas
             </Link>
             <Link to="/acompanhar" search={{ code: "", token: "" }} className="rounded-md px-3.5 py-2 text-xs font-bold text-luxury-text-body transition hover:bg-luxury-surface-base">
               Acompanhar pedido
@@ -96,8 +95,8 @@ function Index() {
                 O FilaPronta conecta atendimento, pedidos e preparo em um só fluxo. Menos retrabalho para a equipe, mais clareza para quem está esperando.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <Link to="/loja/$slug" params={{ slug: "forno-e-fila" }} className="fp-button-primary !px-5 !py-3">
-                  <ShoppingBag className="h-4 w-4" /> Abrir cardápio <ArrowRight className="h-4 w-4" />
+                <Link to="/login" className="fp-button-primary !px-5 !py-3">
+                  <ShoppingBag className="h-4 w-4" /> Acessar minha loja <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link to="/acompanhar" search={{ code: "", token: "" }} className="fp-button-secondary">
                   <Search className="h-4 w-4" /> Acompanhar pedido
@@ -105,26 +104,14 @@ function Index() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 self-end lg:self-end">
-              <div className="fp-card p-3.5 sm:p-4">
-                <span className="flex h-9 w-9 items-center justify-center bg-luxury-accent-subtle text-luxury-accent"><Clock3 className="h-4 w-4" /></span>
-                <p className="mt-5 text-[10px] font-semibold text-luxury-text-body">ESPERA</p>
-                <p className="mt-1 text-xl font-semibold sm:text-2xl">{estimate.estimatedWaitMinutes}<span className="ml-1 text-xs font-semibold text-luxury-text-body">min</span></p>
-              </div>
-              <div className="fp-card p-3.5 sm:p-4">
-                <span className="flex h-9 w-9 items-center justify-center bg-luxury-surface-base text-luxury-text-body"><ChefHat className="h-4 w-4" /></span>
-                <p className="mt-5 text-[10px] font-semibold text-luxury-text-body">NA FILA</p>
-                <p className="mt-1 text-xl font-semibold sm:text-2xl">{estimate.activeOrdersCount}<span className="ml-1 text-xs font-semibold text-luxury-text-body">pedidos</span></p>
-              </div>
-              <div className="fp-card p-3.5 sm:p-4">
-                <span className="flex h-9 w-9 items-center justify-center bg-luxury-success-layer text-luxury-success-strong"><CheckCircle2 className="h-4 w-4" /></span>
-                <p className="mt-5 text-[10px] font-semibold text-luxury-text-body">HOJE</p>
-                <p className="mt-1 text-xl font-semibold sm:text-2xl">{orders.length}<span className="ml-1 text-xs font-semibold text-luxury-text-body">pedidos</span></p>
-              </div>
+            <div className="grid grid-cols-3 gap-2 self-end">
+              <div className="fp-card p-3.5 sm:p-4"><span className="flex h-9 w-9 items-center justify-center bg-luxury-accent-subtle text-luxury-accent"><ShoppingBag className="h-4 w-4" /></span><p className="mt-4 text-xs font-bold">Cardápio digital</p></div>
+              <div className="fp-card p-3.5 sm:p-4"><span className="flex h-9 w-9 items-center justify-center bg-luxury-accent-subtle text-luxury-accent"><ChefHat className="h-4 w-4" /></span><p className="mt-4 text-xs font-bold">Fila da cozinha</p></div>
+              <div className="fp-card p-3.5 sm:p-4"><span className="flex h-9 w-9 items-center justify-center bg-luxury-accent-subtle text-luxury-accent"><MessageCircle className="h-4 w-4" /></span><p className="mt-4 text-xs font-bold">Atendimento</p></div>
             </div>
           </div>
           <div className="absolute right-8 top-8 hidden items-center gap-2 border border-luxury-accent-border bg-luxury-success-layer px-3 py-2 text-[10px] font-semibold text-luxury-success-strong sm:flex">
-            <span className="h-2 w-2 rounded-md bg-luxury-support-success" /> DEMO AO VIVO
+            <span className="h-2 w-2 rounded-md bg-luxury-support-success" /> FILA PRONTA
           </div>
         </section>
 
@@ -161,8 +148,8 @@ function Index() {
           <div className="flex items-start gap-3">
             <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-luxury-support-success/12 text-luxury-success-strong"><Workflow className="h-5 w-5" /></span>
             <div>
-              <p className="text-sm font-extrabold">Veja o fluxo funcionando</p>
-              <p className="mt-1 text-xs leading-5 text-luxury-text-body">Faça um pedido de demonstração, acompanhe a cozinha e veja a atualização chegar ao cliente.</p>
+              <p className="text-sm font-extrabold">Acesse a operação</p>
+              <p className="mt-1 text-xs leading-5 text-luxury-text-body">Entre no painel da loja para acompanhar pedidos e atender clientes.</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2 sm:justify-end">
@@ -173,7 +160,7 @@ function Index() {
 
         <footer className="fp-footer-panel mt-10 flex flex-col gap-2 text-[10px] font-semibold text-luxury-text-tertiary sm:flex-row sm:items-center sm:justify-between">
           <div><span className="fp-brand-name">FilaPronta</span><span className="ml-2">pedidos em movimento</span></div>
-          <span className="inline-flex items-center gap-2 font-mono text-luxury-success-strong"><span className="h-2 w-2 rounded-full bg-luxury-support-success" />[OPERAÇÃO DISPONÍVEL]</span>
+          <span className="inline-flex items-center gap-2 font-mono text-luxury-success-strong"><span className="h-2 w-2 rounded-full bg-luxury-support-success" />FilaPronta</span>
         </footer>
       </main>
     </div>

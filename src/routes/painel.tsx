@@ -9,17 +9,18 @@ import {
   LogOut,
   MessageSquare,
   Plus,
-  Send,
   UtensilsCrossed,
-  UserCheck,
 } from "lucide-react";
-import { useAppState } from "../lib/app-state";
-import { getNextOrderStatus, ORDER_STATUS_LABEL } from "../lib/queue";
-import type { Conversation, MenuItem, Order } from "../lib/demo-store";
+
+import { calculateQueueEstimate, getNextOrderStatus, ORDER_STATUS_LABEL } from "../lib/queue";
+import type { MenuItem, Order } from "../lib/order-types";
 import { supabase } from "../integrations/supabase/client";
 import type { Database } from "../integrations/supabase/types";
+import { ConversationInbox } from "../components/conversation-inbox";
 import { ThemeToggle } from "../components/theme-toggle";
 import { authErrorMessage } from "../lib/auth-errors";
+import { OrderAlert, useOrderAlert } from "../components/order-alert";
+import { isPaymentMethod, paymentLabels } from "../lib/payment-methods";
 
 export const Route = createFileRoute("/painel")({
   component: PainelPage,
@@ -33,11 +34,11 @@ const menuImages: Record<string, string> = {
 };
 
 function PainelPage() {
+  const orderAlert = useOrderAlert();
   const navigate = useNavigate();
   const [authChecked, setAuthChecked] = useState(false);
   const [authFailure, setAuthFailure] = useState("");
   const [persistedOrders, setPersistedOrders] = useState<Order[] | null>(null);
-  const [persistedConversations, setPersistedConversations] = useState<Conversation[] | null>(null);
   const [persistedMenuItems, setPersistedMenuItems] = useState<MenuItem[] | null>(null);
   const [menuCategories, setMenuCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [establishmentId, setEstablishmentId] = useState("");
@@ -46,7 +47,7 @@ function PainelPage() {
   const [newItemCategoryId, setNewItemCategoryId] = useState("");
   const [savingMenuItem, setSavingMenuItem] = useState(false);
   const [persistedDbStatuses, setPersistedDbStatuses] = useState<Record<string, string>>({});
-  const [storeName, setStoreName] = useState("Pizzaria & Burger");
+  const [storeName, setStoreName] = useState("Minha loja");
   const [storeSlug, setStoreSlug] = useState("");
   const [operationError, setOperationError] = useState("");
 
@@ -80,7 +81,6 @@ function PainelPage() {
       if (!active) return;
       if (active) {
         setPersistedOrders([]);
-        setPersistedConversations([]);
       }
       const { data: userResult } = await supabase.auth.getUser();
       const userId = userResult.user?.id;
@@ -158,7 +158,7 @@ function PainelPage() {
       const { data, error: ordersError } = await supabase
         .from("orders")
         .select(
-          "id, code, channel, fulfillment, status, total_cents, preparation_minutes, estimated_wait_max, created_at, delivery_address, customers(name, phone), order_items(name_snapshot, quantity, unit_price_cents, options)",
+          "id, code, channel, fulfillment, status, total_cents, preparation_minutes, estimated_wait_max, created_at, delivery_address, payment_method, payment_status, change_for_cents, notes, customers(name, phone), order_items(name_snapshot, quantity, unit_price_cents, options, notes)",
         )
         .eq("establishment_id", establishmentId)
         .order("created_at", { ascending: false })
@@ -186,11 +186,13 @@ function PainelPage() {
             row.fulfillment === "delivery" ? ("entrega" as const) : ("retirada" as const),
           ...(row.delivery_address !== null ? { address: row.delivery_address } : {}),
           status: statuses[row.status] ?? ("recebido" as const),
+          paymentMethod: row.payment_method, paymentStatus: row.payment_status, changeForCents: row.change_for_cents, notes: row.notes,
           items: (row.order_items ?? []).map((item) => ({
             menuItemId: item.name_snapshot,
             name: item.name_snapshot,
             quantity: item.quantity,
             unitPrice: item.unit_price_cents / 100,
+            ...(item.notes ? { notes: item.notes } : {}),
             selectedOptions: Array.isArray(item.options)
               ? item.options
                   .map((option) =>
@@ -213,48 +215,6 @@ function PainelPage() {
         setPersistedDbStatuses(Object.fromEntries((data ?? []).map((row) => [row.id, row.status])));
       }
 
-      const { data: conversationRows, error: conversationsError } = await supabase
-        .from("conversations")
-        .select(
-          "id, mode, whatsapp_contact, customers(name, phone), messages(id, body, direction, message_type, created_at)",
-        )
-        .eq("establishment_id", establishmentId)
-        .order("last_message_at", { ascending: false })
-        .limit(100);
-      if (conversationsError) throw conversationsError;
-      const persistentChat = (conversationRows ?? []).map((row) => {
-        const customer = Array.isArray(row.customers) ? row.customers[0] : row.customers;
-        return {
-          id: row.id,
-          customerName: customer?.name ?? "Cliente",
-          customerPhone: customer?.phone ?? row.whatsapp_contact,
-          status:
-            row.mode === "closed"
-              ? ("encerrada" as const)
-              : row.mode === "human"
-                ? ("aguardando_humano" as const)
-                : ("aberta" as const),
-          messages: (row.messages ?? [])
-            .map((message) => ({
-              id: message.id,
-              sender:
-                message.direction === "inbound"
-                  ? ("cliente" as const)
-                  : message.message_type === "assistant" ||
-                      message.message_type === "order_confirmation"
-                    ? ("ia" as const)
-                    : ("atendente" as const),
-              text: message.body,
-              timestamp: new Date(message.created_at).toLocaleTimeString("pt-BR", {
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-            }))
-            .sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
-        } satisfies Conversation;
-      });
-      if (active) setPersistedConversations(persistentChat);
-
       if (channel) void supabase.removeChannel(channel);
       channel = supabase
         .channel(`orders:${establishmentId}`)
@@ -266,7 +226,8 @@ function PainelPage() {
             table: "orders",
             filter: `establishment_id=eq.${establishmentId}`,
           },
-          () => {
+          (event) => {
+            if (event.eventType === "INSERT") orderAlert.notify();
             void load();
           },
         )
@@ -294,7 +255,7 @@ function PainelPage() {
       active = false;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [authChecked, navigate]);
+  }, [authChecked, navigate, orderAlert.notify]);
 
   const handleLogout = async () => {
     try {
@@ -307,26 +268,11 @@ function PainelPage() {
     }
   };
 
-  const {
-    orders,
-    menuItems,
-    conversations,
-    advanceOrderStatus,
-    toggleMenuItemAvailability,
-    sendHumanMessage,
-    transferToHuman,
-    resolveConversation,
-    getQueueEstimate,
-  } = useAppState();
-  const displayOrders = persistedOrders ?? orders;
-  const displayConversations = persistedConversations ?? conversations;
-  const displayMenuItems = persistedMenuItems ?? menuItems;
+  const displayOrders = persistedOrders ?? [];
+  const displayMenuItems = persistedMenuItems ?? [];
 
   const toggleMenuAvailability = async (item: MenuItem) => {
-    if (!persistedMenuItems) {
-      toggleMenuItemAvailability(item.id);
-      return;
-    }
+    if (!persistedMenuItems) return;
     const available = !item.available;
     const { error } = await supabase
       .from("menu_items")
@@ -383,76 +329,7 @@ function PainelPage() {
   };
 
   const [tab, setTab] = useState<"cozinha" | "cardapio" | "whatsapp">("cozinha");
-  const [selectedConvId, setSelectedConvId] = useState(conversations[0]?.id ?? "");
-  const [mobileConversationOpen, setMobileConversationOpen] = useState(false);
-  const [replyText, setReplyText] = useState("");
-  const estimate = getQueueEstimate(20);
-  const selectedConv =
-    displayConversations.find((c) => c.id === selectedConvId) ?? displayConversations[0];
-
-  const handleSendReply = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedConv || !replyText.trim()) return;
-    if (persistedConversations) {
-      try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const response = await fetch("/api/whatsapp/reply", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(sessionData.session?.access_token
-              ? { Authorization: `Bearer ${sessionData.session.access_token}` }
-              : {}),
-          },
-          body: JSON.stringify({ conversationId: selectedConv.id, text: replyText.trim() }),
-        });
-        const result = await response.json();
-        if (!response.ok) {
-          setOperationError(
-            response.status === 401
-              ? "Sua sessão expirou. Entre novamente para continuar."
-              : response.status === 403
-                ? "Sua conta não tem permissão para responder nesta loja."
-                : "Não foi possível enviar a mensagem. Verifique a conexão do WhatsApp e tente novamente.",
-          );
-        } else {
-          setOperationError("");
-          setReplyText("");
-        }
-        return;
-      } catch (cause) {
-        console.error("Painel: falha ao enviar resposta", cause);
-        setOperationError(
-          "Não foi possível enviar a mensagem. Verifique a conexão e tente novamente.",
-        );
-        return;
-      }
-    }
-    sendHumanMessage(selectedConv.id, replyText);
-    setReplyText("");
-  };
-
-  const setConversationMode = async (conversationId: string, mode: "human" | "closed") => {
-    if (!persistedConversations) {
-      if (mode === "human") transferToHuman(conversationId);
-      else resolveConversation(conversationId);
-      return;
-    }
-    const { error } = await supabase
-      .from("conversations")
-      .update({ mode, last_message_at: new Date().toISOString() })
-      .eq("id", conversationId);
-    if (error) setOperationError("Não foi possível atualizar o status da conversa.");
-    else
-      setPersistedConversations(
-        (current) =>
-          current?.map((conversation) =>
-            conversation.id === conversationId
-              ? { ...conversation, status: mode === "human" ? "aguardando_humano" : "encerrada" }
-              : conversation,
-          ) ?? current,
-      );
-  };
+  const estimate = calculateQueueEstimate(displayOrders.map((order) => ({ id: order.id, status: order.status, prepMinutes: order.prepMinutes, createdAt: order.createdAt })), 20, 2);
 
   if (authFailure) {
     return (
@@ -479,7 +356,7 @@ function PainelPage() {
   const tabs = [
     { id: "cozinha" as const, label: "Cozinha & fila", icon: ChefHat },
     { id: "cardapio" as const, label: "Cardápio", icon: UtensilsCrossed },
-    { id: "whatsapp" as const, label: "WhatsApp + IA", icon: MessageSquare },
+    { id: "whatsapp" as const, label: "Conversas", icon: MessageSquare },
   ];
 
   return (
@@ -608,6 +485,7 @@ function PainelPage() {
         <div className="mt-5">
           {tab === "cozinha" && (
             <section>
+              <OrderAlert alert={orderAlert} />
               {operationError && (
                 <div className="mb-4 rounded-md bg-luxury-error-layer p-4 text-sm font-semibold text-luxury-support-error">
                   Erro ao sincronizar pedidos: {operationError}
@@ -655,6 +533,7 @@ function PainelPage() {
                           {order.items.map((item, idx) => (
                             <li key={idx}>
                               <strong>{item.quantity}×</strong> {item.name}
+                              {item.notes && <p className="font-bold text-luxury-support-warning">Obs. {item.notes}</p>}
                               {item.selectedOptions.length > 0 && (
                                 <span className="text-luxury-text-body">
                                   {" "}
@@ -664,16 +543,21 @@ function PainelPage() {
                             </li>
                           ))}
                         </ul>
+                        <div className="mt-3 space-y-1 text-xs">
+                          {order.paymentMethod && <p>Pagamento: {isPaymentMethod(order.paymentMethod) ? paymentLabels[order.paymentMethod] : order.paymentMethod}</p>}
+                          {order.changeForCents != null && <p>Troco para R$ {(order.changeForCents / 100).toFixed(2)}</p>}
+                          {order.notes && <p className="font-bold text-luxury-support-warning">Observação: {order.notes}</p>}
+                          {order.paymentMethod === "pix_prepaid" && order.paymentStatus === "pending" &&
+                            <p className="font-bold text-luxury-support-warning">Aguardando pagamento · confirme o Pix antes de avançar.</p>}
+                        </div>
                         <div className="mt-4 flex items-center justify-between border-t border-luxury-border-subtle pt-4">
                           <span className="text-sm font-black">R$ {order.total.toFixed(2)}</span>
                           {nextStatus ? (
                             <button
                               type="button"
+                              disabled={order.paymentMethod === "pix_prepaid" && order.paymentStatus === "pending"}
                               onClick={async () => {
-                                if (!persistedOrders) {
-                                  advanceOrderStatus(order.id);
-                                  return;
-                                }
+                                if (!persistedOrders) return;
                                 const currentDbStatus = persistedDbStatuses[order.id];
                                 const nextDbStatus: Record<
                                   string,
@@ -837,150 +721,7 @@ function PainelPage() {
             </section>
           )}
 
-          {tab === "whatsapp" && (
-            <section className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-              <div
-                className={`fp-card p-4 sm:p-5 ${mobileConversationOpen ? "hidden lg:block" : ""}`}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="fp-kicker">Atendimento</p>
-                    <h3 className="mt-1 text-base font-extrabold">Conversas</h3>
-                  </div>
-                  <span className="flex h-9 w-9 items-center justify-center rounded-md bg-luxury-success-layer text-luxury-success-strong">
-                    <MessageSquare className="h-4 w-4" />
-                  </span>
-                </div>
-                <div className="mt-4 space-y-2">
-                  {displayConversations.map((conv) => (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedConvId(conv.id);
-                        setMobileConversationOpen(true);
-                      }}
-                      aria-pressed={selectedConv?.id === conv.id}
-                      className={`w-full rounded-md border p-3 text-left transition ${selectedConv?.id === conv.id ? "border-luxury-accent/40 bg-luxury-accent-subtle/60" : "border-luxury-border-subtle bg-luxury-surface-card hover:bg-luxury-surface-base"}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-extrabold">{conv.customerName}</span>
-                        <span className="rounded-md bg-luxury-surface-card px-2 py-1 text-[9px] font-bold text-luxury-text-body">
-                          {conv.status === "ia_ativa"
-                            ? "IA ativa"
-                            : conv.status === "aberta"
-                              ? "Aberta"
-                              : conv.status === "aguardando_humano"
-                                ? "Humano"
-                                : "Encerrada"}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[10px] text-luxury-text-body">{conv.customerPhone}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div
-                className={`fp-card min-h-[480px] flex-col overflow-hidden ${mobileConversationOpen ? "flex" : "hidden lg:flex"}`}
-              >
-                {selectedConv ? (
-                  <>
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-luxury-border-subtle p-4 sm:p-5">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setMobileConversationOpen(false)}
-                          className="fp-button-secondary !px-2.5 !py-2 lg:hidden"
-                          aria-label="Voltar para conversas"
-                        >
-                          <ArrowLeft className="h-4 w-4" />
-                        </button>
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-luxury-surface-base text-sm font-black text-luxury-text-body">
-                          {selectedConv.customerName.slice(0, 1)}
-                        </span>
-                        <div className="min-w-0">
-                          <h4 className="truncate text-sm font-extrabold">
-                            {selectedConv.customerName}
-                          </h4>
-                          <p className="text-[10px] text-luxury-text-body">
-                            {selectedConv.customerPhone}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        {(selectedConv.status === "ia_ativa" ||
-                          selectedConv.status === "aberta") && (
-                          <button
-                            type="button"
-                            onClick={() => void setConversationMode(selectedConv.id, "human")}
-                            className="fp-button-secondary !border-luxury-support-warning/50 !bg-luxury-surface-base !px-3 !py-2 text-[10px] !text-luxury-text-body"
-                          >
-                            <UserCheck className="h-3.5 w-3.5" /> Assumir
-                          </button>
-                        )}
-                        {selectedConv.status !== "encerrada" && (
-                          <button
-                            type="button"
-                            onClick={() => void setConversationMode(selectedConv.id, "closed")}
-                            className="rounded-md border border-luxury-border-subtle px-3 py-2 text-[10px] font-extrabold text-luxury-text-body hover:bg-luxury-surface-base"
-                          >
-                            Encerrar
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex-1 space-y-3 overflow-y-auto bg-luxury-surface-base p-4 sm:p-6">
-                      {selectedConv.messages.map((msg) => (
-                        <div
-                          key={msg.id}
-                          className={`flex ${msg.sender === "cliente" ? "justify-start" : "justify-end"}`}
-                        >
-                          <div
-                            className={`max-w-[84%] rounded-md px-4 py-3 text-xs leading-5 ${msg.sender === "cliente" ? "rounded-md bg-luxury-surface-card text-luxury-text-primary" : msg.sender === "ia" ? "rounded-md border border-luxury-border-subtle bg-luxury-success-layer text-luxury-success-strong" : "rounded-md border border-luxury-accent bg-luxury-surface-card text-luxury-text-primary"}`}
-                          >
-                            <p className="mb-1 text-[9px] font-extrabold uppercase tracking-wider opacity-65">
-                              {msg.sender === "cliente"
-                                ? "Cliente"
-                                : msg.sender === "ia"
-                                  ? "Assistente"
-                                  : "Atendente"}{" "}
-                              · {msg.timestamp}
-                            </p>
-                            <p>{msg.text}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <form
-                      onSubmit={handleSendReply}
-                      className="flex gap-2 border-t border-luxury-border-subtle p-3 sm:p-4"
-                    >
-                      <input
-                        type="text"
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        placeholder="Responder como atendente..."
-                        className="fp-input flex-1"
-                      />
-                      <button
-                        type="submit"
-                        className="fp-button-primary !px-4 !py-2.5"
-                        aria-label="Enviar mensagem"
-                      >
-                        <Send className="h-4 w-4" />
-                        <span className="hidden sm:inline">Enviar</span>
-                      </button>
-                    </form>
-                  </>
-                ) : (
-                  <p className="m-auto p-8 text-center text-sm font-semibold text-luxury-text-body">
-                    Selecione uma conversa para acompanhar.
-                  </p>
-                )}
-              </div>
-            </section>
-          )}
+          {tab === "whatsapp" && <ConversationInbox establishmentId={establishmentId} />}
         </div>
       </main>
     </div>

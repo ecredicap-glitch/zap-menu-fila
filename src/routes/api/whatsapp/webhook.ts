@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isHumanActive, isHumanRequest } from "../../../lib/conversation-routing";
 
 interface EvolutionWebhookPayload {
   event?: string;
@@ -6,11 +7,12 @@ interface EvolutionWebhookPayload {
   data?: {
     key?: { remoteJid?: string; fromMe?: boolean; id?: string };
     pushName?: string;
-    message?: { conversation?: string; extendedTextMessage?: { text?: string } };
+    message?: { conversation?: string; extendedTextMessage?: { text?: string }; audioMessage?: unknown; imageMessage?: unknown };
   };
 }
 
 interface OrderDraft {
+  createdAt?: string;
   customerName: string;
   fulfillment: "pickup" | "delivery";
   address?: string;
@@ -92,6 +94,7 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
         }
 
         let eventId = "";
+        let attemptCount = 1;
         let admin: Awaited<typeof import("../../../integrations/supabase/client.server")>["supabaseAdmin"] | undefined;
         try {
           const size = Number(request.headers.get("content-length") ?? 0);
@@ -100,9 +103,12 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
           const instance = payload.instance?.trim();
           const remoteJid = payload.data?.key?.remoteJid ?? "";
           const messageId = payload.data?.key?.id ?? "";
-          const text = payload.data?.message?.conversation ?? payload.data?.message?.extendedTextMessage?.text ?? "";
+          if (/@(g\.us|newsletter|broadcast)$/i.test(remoteJid)) return Response.json({ ok: true, ignored: "non_private" });
+          const mediaType = payload.data?.message?.audioMessage ? "audio" : payload.data?.message?.imageMessage ? "image" : null;
+          const text = payload.data?.message?.conversation ?? payload.data?.message?.extendedTextMessage?.text ??
+            (mediaType === "audio" ? "[Áudio]" : mediaType === "image" ? "[Imagem]" : "");
           if (!instance || !remoteJid || !messageId || !text.trim()) return Response.json({ ok: true, ignored: "unsupported_event" });
-          if (payload.data?.key?.fromMe) return Response.json({ ok: true, ignored: "fromMe" });
+          const fromMe = Boolean(payload.data?.key?.fromMe);
 
           const { supabaseAdmin } = await import("../../../integrations/supabase/client.server");
           admin = supabaseAdmin;
@@ -124,11 +130,16 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
             payload: payload as never,
           }).select("id").single();
           if (insertEventError?.code === "23505") {
-            const { data: existing, error } = await admin.from("whatsapp_webhook_events").select("id, processed_at").eq("delivery_id", deliveryId).single();
+            const { data: existing, error } = await admin.from("whatsapp_webhook_events").select("id, processed_at, attempts").eq("delivery_id", deliveryId).single();
             if (error) throw error;
             if (existing.processed_at) return Response.json({ ok: true, duplicate: true });
             eventId = existing.id;
-            await admin.from("whatsapp_webhook_events").update({ attempts: 1, processing_error: null }).eq("id", eventId);
+            attemptCount = (existing.attempts ?? 0) + 1;
+            if (attemptCount > 3) {
+              await admin.from("whatsapp_webhook_events").update({ processed_at: new Date().toISOString(), processing_error: "Retry limit reached" }).eq("id", eventId);
+              return Response.json({ ok: true, ignored: "retry_limit" });
+            }
+            await admin.from("whatsapp_webhook_events").update({ attempts: attemptCount, processing_error: null }).eq("id", eventId);
           } else if (insertEventError) {
             throw insertEventError;
           } else {
@@ -139,22 +150,79 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
           const phoneDigits = (remoteJid.split("@")[0] ?? "").replace(/\D/g, "");
           if (phoneDigits.length < 10 || phoneDigits.length > 15) throw new Error("WhatsApp contact does not contain a valid phone number");
           const phone = `+${phoneDigits}`;
-          const customerName = (payload.data?.pushName ?? "Cliente").slice(0, 120);
+          const customerName = (fromMe ? "Cliente" : payload.data?.pushName ?? "Cliente").slice(0, 120);
           const { data: customer, error: customerError } = await admin.from("customers")
-            .upsert({ establishment_id: integration.establishment_id, phone, name: customerName }, { onConflict: "establishment_id,phone" }).select("id").single();
+            .upsert({ establishment_id: integration.establishment_id, phone, name: customerName }, { onConflict: "establishment_id,phone", ignoreDuplicates: fromMe }).select("id").maybeSingle();
           if (customerError) throw customerError;
+
+          const customerId = customer?.id ?? (await admin.from("customers").select("id")
+            .eq("establishment_id", integration.establishment_id).eq("phone", phone).single()).data?.id;
+          if (!customerId) throw new Error("Customer not found");
 
           const db = admin as unknown as import("@supabase/supabase-js").SupabaseClient;
           const { data: conversation, error: conversationError } = await db.from("conversations")
-            .upsert({ establishment_id: integration.establishment_id, customer_id: customer.id, whatsapp_contact: remoteJid, mode: "agent", last_message_at: new Date().toISOString(), last_customer_message_at: new Date().toISOString() }, { onConflict: "establishment_id,whatsapp_contact" })
-            .select("id, mode, order_draft").single();
+            .upsert({ establishment_id: integration.establishment_id, customer_id: customerId, whatsapp_contact: remoteJid, mode: "agent" }, { onConflict: "establishment_id,whatsapp_contact", ignoreDuplicates: true })
+            .select("id, mode, order_draft, human_until, needs_human, unread_count").maybeSingle();
           if (conversationError) throw conversationError;
 
-          const { error: messageError } = await admin.from("messages").upsert({
-            establishment_id: integration.establishment_id, conversation_id: conversation.id, direction: "inbound",
-            provider_message_id: deliveryId, body: text.slice(0, 4000), message_type: "text", delivery_status: "accepted",
-          }, { onConflict: "provider_message_id" });
+          const existingConversation = conversation ?? (await db.from("conversations")
+            .select("id, mode, order_draft, human_until, needs_human, unread_count")
+            .eq("establishment_id", integration.establishment_id).eq("whatsapp_contact", remoteJid).single()).data;
+          if (!existingConversation) throw new Error("Conversation not found");
+          const current = existingConversation;
+
+          if (fromMe) {
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+            const { data: known, error: lookupError } = await db.from("messages").select("id")
+              .eq("establishment_id", integration.establishment_id)
+              .in("provider_message_id", [messageId, deliveryId]).limit(1).maybeSingle();
+            if (lookupError) throw lookupError;
+            if (!known) {
+              const now = new Date();
+              const { error: saveError } = await db.from("messages").insert({
+                establishment_id: integration.establishment_id, conversation_id: current.id,
+                direction: "outbound", provider_message_id: messageId, body: text.slice(0, 4000),
+                message_type: "text", delivery_status: "accepted", sender_type: "human_phone",
+              });
+              if (saveError) throw saveError;
+              const { error: updateError } = await db.from("conversations").update({
+                human_until: new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+                needs_human: false, last_message_at: now.toISOString(), last_message_preview: text.slice(0, 80),
+              }).eq("id", current.id);
+              if (updateError) throw updateError;
+            }
+            const { error: doneError } = await db.from("whatsapp_webhook_events").update({ processed_at: new Date().toISOString() }).eq("id", eventId);
+            if (doneError) throw doneError;
+            return Response.json({ ok: true, ignored: Boolean(known) });
+          }
+
+          const { data: incoming, error: messageError } = await db.from("messages").upsert({
+            establishment_id: integration.establishment_id, conversation_id: current.id, direction: "inbound", sender_type: "customer",
+            provider_message_id: deliveryId, body: text.slice(0, 4000), message_type: mediaType ?? "text", delivery_status: "accepted",
+          }, { onConflict: "provider_message_id", ignoreDuplicates: true }).select("id").maybeSingle();
           if (messageError) throw messageError;
+          const humanActive = isHumanActive(current.mode, current.human_until);
+          if (incoming) {
+            for (let attempt = 0; attempt < 8; attempt++) {
+              const { data: state, error: readError } = await db.from("conversations").select("unread_count").eq("id", current.id).single();
+              if (readError || !state) throw readError ?? new Error("Conversation not found");
+              const now = new Date().toISOString();
+              const { data: updated, error: updateError } = await db.from("conversations").update({
+                unread_count: state.unread_count + 1, last_message_preview: text.slice(0, 80),
+                last_message_at: now, last_customer_message_at: now, ...(humanActive ? { needs_human: true } : {}),
+              }).eq("id", current.id).eq("unread_count", state.unread_count).select("id").maybeSingle();
+              if (updateError) throw updateError;
+              if (updated) break;
+              if (attempt === 7) throw new Error("Conversation update conflict");
+            }
+          }
+          if (humanActive) {
+            const { error: updateError } = await db.from("conversations").update({ needs_human: true }).eq("id", current.id);
+            if (updateError) throw updateError;
+            const { error: doneError } = await db.from("whatsapp_webhook_events").update({ processed_at: new Date().toISOString() }).eq("id", eventId);
+            if (doneError) throw doneError;
+            return Response.json({ ok: true, conversationId: current.id });
+          }
 
           const { data: menuItems, error: menuError } = await admin.from("menu_items")
             .select("id, name, description, price_cents, is_active, preparation_minutes")
@@ -173,12 +241,68 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
           let assistantText = "";
           let order: unknown;
           let replacementDraftSaved = false;
-          const pendingDraft = conversation.order_draft as OrderDraft | null;
+          const storedDraft = current.order_draft as OrderDraft | null;
+          const pendingDraft = storedDraft?.createdAt && Date.now() - Date.parse(storedDraft.createdAt) < 30 * 60 * 1000 ? storedDraft : null;
+          if (storedDraft && !pendingDraft) {
+            const { error: draftError } = await db.from("conversations").update({ order_draft: null }).eq("id", current.id);
+            if (draftError) throw draftError;
+          }
           const evolutionUrl = process.env["EVOLUTION_API_URL"];
           const evolutionKey = process.env["EVOLUTION_API_KEY"];
-          const userConfirmed = Boolean(pendingDraft && isConfirmation(text));
-          if (conversation.mode === "human") {
-            assistantText = "Recebi sua mensagem e deixei registrada para a equipe responder.";
+          const aiEnabled = process.env["WHATSAPP_AI_ENABLED"] === "true";
+          const userConfirmed = Boolean(aiEnabled && pendingDraft && isConfirmation(text));
+          const requestHuman = isHumanRequest(text);
+          let handoff = requestHuman;
+          if (mediaType) {
+            assistantText = "Recebi sua mensagem. A equipe pode ajudar por aqui. Se puder, envie os detalhes em texto.";
+            handoff = true;
+          } else if (!aiEnabled) {
+            const orderCode = text.toUpperCase().match(/\bFP-[A-Z0-9]{6}\b/)?.[0];
+            if (orderCode) {
+              const { data: found, error: lookupError } = await db.from("orders")
+                .select("id, code, status, estimated_wait_max, conversation_id")
+                .eq("establishment_id", integration.establishment_id).eq("code", orderCode).maybeSingle();
+              if (lookupError) throw lookupError;
+              if (found) {
+                const labels: Record<string, string> = {
+                  received: "recebido", confirmed: "confirmado", preparing: "em preparo",
+                  ready: "pronto", out_for_delivery: "saiu para entrega", completed: "concluído", cancelled: "cancelado",
+                };
+                assistantText = "Pedido " + found.code + ": " + (labels[found.status] ?? found.status) +
+                  ". Previsão de até " + found.estimated_wait_max + " min.";
+                if (!found.conversation_id) {
+                  const { error: linkError } = await db.from("orders").update({ conversation_id: current.id })
+                    .eq("id", found.id).eq("establishment_id", integration.establishment_id).is("conversation_id", null);
+                  if (linkError) throw linkError;
+                }
+              } else {
+                assistantText = "Não encontrei esse pedido na loja. Confira o código ou aguarde a equipe.";
+                handoff = true;
+              }
+            } else {
+              const { data: recent, error: recentError } = await db.from("messages").select("id")
+                .eq("conversation_id", current.id).eq("sender_type", "assistant")
+                .gte("created_at", new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString()).limit(1).maybeSingle();
+              if (recentError) throw recentError;
+              if (!recent) {
+                const publicUrl = process.env["PUBLIC_APP_URL"];
+                if (!publicUrl) throw new Error("PUBLIC_APP_URL is not configured");
+                const menuUrl = new URL("/loja/" + encodeURIComponent(store.slug), publicUrl).toString();
+                assistantText = "Olá! Você está falando com " + store.name +
+                  ". Faça seu pedido pelo cardápio: " + menuUrl + ". Nossa equipe atende suas dúvidas por aqui.";
+                handoff = false;
+              } else if (current.needs_human) {
+                const { error: doneError } = await db.from("whatsapp_webhook_events")
+                  .update({ processed_at: new Date().toISOString() }).eq("id", eventId);
+                if (doneError) throw doneError;
+                return Response.json({ ok: true, conversationId: current.id });
+              } else {
+                assistantText = "A equipe vai atender você em instantes.";
+                handoff = true;
+              }
+            }
+          } else if (requestHuman) {
+            assistantText = "Vou chamar a equipe. Um atendente vai responder por aqui.";
           } else if (userConfirmed && pendingDraft) {
             const rpcClient = admin as unknown as {
               rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -187,12 +311,14 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
               p_slug: store.slug, p_customer_name: pendingDraft.customerName, p_customer_phone: phone,
               p_fulfillment: pendingDraft.fulfillment, p_delivery_address: pendingDraft.address ?? null,
               p_items: pendingDraft.items.map((item) => ({ menu_item_id: item.menuItemId, quantity: item.quantity, options: item.selectedOptions })),
-              p_channel: "whatsapp", p_idempotency_key: `whatsapp:${conversation.id}:${messageId}`, p_conversation_id: conversation.id,
+              p_channel: "whatsapp", p_idempotency_key: `whatsapp:${current.id}:${messageId}`, p_conversation_id: current.id,
             });
             if (error) throw error;
             order = data as { code: string; tracking_token: string; estimated_wait_max: number };
             const created = order as { code: string; tracking_token: string; estimated_wait_max: number };
-            assistantText = `Pedido ${created.code} confirmado! Previsão de até ${created.estimated_wait_max} min. Acompanhe por este link: ${new URL(`/acompanhar?token=${encodeURIComponent(created.tracking_token)}`, new URL(request.url).origin).toString()}`;
+            const publicUrl = process.env["PUBLIC_APP_URL"];
+            if (!publicUrl) throw new Error("PUBLIC_APP_URL is not configured");
+            assistantText = `Pedido ${created.code} confirmado! Previsão de até ${created.estimated_wait_max} min. Acompanhe por este link: ${new URL(`/acompanhar?token=${encodeURIComponent(created.tracking_token)}`, publicUrl).toString()}`;
           } else {
             const aiApiKey = process.env["AI_API_KEY"];
             const aiApiUrl = process.env["AI_API_URL"] ?? "https://api.openai.com/v1";
@@ -200,12 +326,27 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
             if (!aiApiKey || !evolutionUrl || !evolutionKey) throw new Error("WhatsApp AI/Evolution server secrets are not configured");
 
             const { data: history, error: historyError } = await admin.from("messages").select("direction, body, created_at")
-              .eq("conversation_id", conversation.id).order("created_at", { ascending: false }).limit(16);
+              .eq("conversation_id", current.id).order("created_at", { ascending: false }).limit(16);
             if (historyError) throw historyError;
-            const aiResult = await getAssistantReply(aiApiUrl, aiApiKey, aiModel, (history ?? []).reverse().map((message) => ({
+            const aiMessages = (history ?? []).reverse().map((message) => ({
               role: message.direction === "inbound" ? "user" as const : "assistant" as const,
               content: message.body.slice(0, 4000),
-            })), menu);
+            }));
+            let aiResult: AssistantResult;
+            try {
+              aiResult = await getAssistantReply(aiApiUrl, aiApiKey, aiModel, aiMessages, menu);
+            } catch {
+              try {
+                aiResult = await getAssistantReply(aiApiUrl, aiApiKey, aiModel, aiMessages, menu);
+              } catch {
+                handoff = true;
+                aiResult = { reply: "Vou chamar a equipe. Um atendente vai responder por aqui.", readyToConfirm: false };
+              }
+            }
+            if (/não (entendi|compreendi)|nao (entendi|compreendi)/i.test(aiResult.reply)) {
+              handoff = true;
+              aiResult = { reply: "Vou chamar a equipe. Um atendente vai responder por aqui.", readyToConfirm: false };
+            }
 
             if (aiResult.readyToConfirm && aiResult.order) {
               const candidate = aiResult.order;
@@ -224,12 +365,13 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
                 assistantText = aiResult.reply.slice(0, 1500);
               } else {
                 const draft: OrderDraft = {
+                  createdAt: new Date().toISOString(),
                   customerName: (candidate.customerName?.trim() || customerName).slice(0, 120),
                   fulfillment,
                   ...(fulfillment === "delivery" ? { address } : {}),
                   items: canonicalItems.map(({ menuItem, quantity, selectedOptions }) => ({ menuItemId: menuItem.id, quantity, selectedOptions })),
                 };
-                await db.from("conversations").update({ order_draft: draft }).eq("id", conversation.id);
+                await db.from("conversations").update({ order_draft: draft }).eq("id", current.id);
                 replacementDraftSaved = true;
                 const total = canonicalItems.reduce((sum, item) => sum + item.line, 0);
                 const itemLines = canonicalItems.map((item) => `• ${item.quantity}× ${item.menuItem.name}${item.options.length ? ` (${item.options.map((option) => option.name).join(", ")})` : ""} — ${money(item.line)}`);
@@ -244,24 +386,29 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
           const number = remoteJid.split("@")[0] ?? "";
           const sent = await sendEvolutionText(evolutionUrl!, evolutionKey!, instance, number, assistantText);
           const { error: outboundError } = await admin.from("messages").upsert({
-            establishment_id: integration.establishment_id, conversation_id: conversation.id, direction: "outbound",
+            establishment_id: integration.establishment_id, conversation_id: current.id, direction: "outbound", sender_type: "assistant",
             provider_message_id: sent.key?.id ?? `reply:${deliveryId}`, body: assistantText,
-            message_type: order ? "order_confirmation" : conversation.mode === "agent" ? "assistant" : "text",
+            message_type: order ? "order_confirmation" : "assistant",
             delivery_status: "accepted",
           }, { onConflict: "provider_message_id" });
           if (outboundError) throw outboundError;
           if (userConfirmed || (pendingDraft && !replacementDraftSaved)) {
-            await db.from("conversations").update({ order_draft: null }).eq("id", conversation.id);
+            await db.from("conversations").update({ order_draft: null }).eq("id", current.id);
           }
+          const { error: previewError } = await db.from("conversations").update({
+            last_message_at: new Date().toISOString(), last_message_preview: assistantText.slice(0, 80),
+            ...(handoff ? { needs_human: true } : {}),
+          }).eq("id", current.id);
+          if (previewError) throw previewError;
 
           const { error: processedError } = await admin.from("whatsapp_webhook_events").update({ processed_at: new Date().toISOString(), processing_error: null }).eq("id", eventId);
           if (processedError) throw processedError;
-          return Response.json({ ok: true, conversationId: conversation.id, order });
+          return Response.json({ ok: true, conversationId: current.id, order });
         } catch (error) {
           console.error("WhatsApp webhook processing failed", error);
           if (admin && eventId) {
             const { error: updateError } = await admin.from("whatsapp_webhook_events").update({
-              attempts: 1, processing_error: error instanceof Error ? error.message.slice(0, 500) : "Processing failed",
+              attempts: attemptCount, processing_error: error instanceof Error ? error.message.slice(0, 500) : "Processing failed",
             }).eq("id", eventId);
             if (updateError) console.error("Failed to record WhatsApp webhook error", updateError);
           }

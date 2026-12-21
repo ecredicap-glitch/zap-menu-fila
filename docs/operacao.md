@@ -51,7 +51,23 @@ Nunca coloque `SUPABASE_SERVICE_ROLE_KEY`, `EVOLUTION_API_KEY` ou `AI_API_KEY` e
 
 Faça deploy somente após a aprovação do banco, Auth e secrets. Este trabalho não publica deploy.
 
+### Publicação pelo GitHub com Workers Builds
+
+No Worker `filapronta`, abra **Settings > Build** e selecione o repositório `ecredicap-glitch/zap-menu-fila`, a branch `main` e a raiz do repositório. Use `npm run build` como comando de build e `npx wrangler deploy --config .output/server/wrangler.json` como comando de publicação. O Nitro gera esse arquivo e os arquivos do Worker durante o build.
+
+O comando de publicação roda após o build em cada envio à branch de produção conectada. Conecte essa branch somente quando estiver pronto para publicar. O comando `npm run deploy:cloudflare` também faz o build, portanto não o combine com um build separado no Workers Builds.
+
+As variáveis necessárias durante o build e as disponíveis durante a execução do Worker são configuradas separadamente no painel. Confirme o domínio final e a versão publicada antes do aceite da loja piloto. Consulte a [documentação de Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+
+### Registro de cada publicação
+
+Registre o SHA do commit usado no build, a versão do Worker, a data e o resultado da publicação. Guarde a referência do build ou do registro de execução junto ao SHA para permitir a comparação posterior.
+
+Na consulta de 18/12/2026, a versão 9 estava ativa e o Cloudflare não retornou um build associado. O GitHub não retornou workflow ou status de CI para `b825bd2`. Para confirmar a origem dessa versão, consulte o registro da execução do Wrangler que a publicou.
+
 ## 4. Railway
+
+Em 18/12/2026, o conector mostrou o serviço Evolution API no projeto Railway `zealous-freedom`, com último deploy bem-sucedido em 14/12. A associação ao FilaPronta e o fluxo de WhatsApp ainda não foram confirmados.
 
 Não há `railway.json`, configuração ou serviço Railway declarado neste checkout; o app está configurado para Cloudflare Workers. Confirme manualmente se Railway ainda hospeda algum serviço separado do produto (por exemplo, Evolution API). Se sim, mantenha esse serviço separado, configure nele as credenciais próprias e a URL pública, e aponte `EVOLUTION_API_URL` no Worker. Não configure a chave de serviço Supabase ou a chave de IA no bundle do navegador. O repositório atual não fornece comando ou adaptação para hospedar este Worker no runtime Node do Railway.
 
@@ -65,6 +81,8 @@ Não há `railway.json`, configuração ou serviço Railway declarado neste chec
 
 ## 6. Loja piloto e aceite
 
+Use a [ficha da loja piloto](ficha-loja-piloto.md) para reunir os dados reais e registrar o aceite.
+
 Depois de Auth e migrations:
 
 1. Confirme com a loja piloto o nome, slug, telefone, endereço, horários, categorias, itens, preços e adicionais.
@@ -74,3 +92,8 @@ Depois de Auth e migrations:
 5. Combine responsável pelo painel e contingência para falha do banco, Worker, WhatsApp ou IA.
 
 Pagamento online não está integrado. No piloto, combine pagamento na entrega/retirada e não receba pré-pagamento pelo app.
+
+### WhatsApp no piloto
+
+A variável WHATSAPP_AI_ENABLED mantém a IA desligada por padrão. Somente o valor true habilita pedidos pela IA. No piloto, o cliente recebe o link do cardápio da loja ou um encaminhamento para a equipe. Códigos de pedidos consultam apenas a loja da conversa. PUBLIC_APP_URL define o endereço público usado nos links. Rascunhos de pedidos da IA expiram após 30 minutos.
+

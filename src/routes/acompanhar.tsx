@@ -1,10 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Clock, Search, CheckCircle2, ChefHat, Truck, ShoppingBag } from "lucide-react";
-import { useAppState } from "../lib/app-state";
+
 import { ORDER_STATUS_LABEL, OrderStatus } from "../lib/queue";
-import { Order } from "../lib/demo-store";
+import { Order } from "../lib/order-types";
 import { ThemeToggle } from "../components/theme-toggle";
+import { parseTrackingInput } from "../lib/tracking-input";
 
 export const Route = createFileRoute("/acompanhar")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -23,14 +24,22 @@ const STEPS: { status: OrderStatus; label: string }[] = [
 ];
 
 function AcompanharPage() {
-  const { code: initialCode, token } = Route.useSearch();
-  const { orders } = useAppState();
-  const [query, setQuery] = useState(initialCode || orders[0]?.code || "");
+  const { token } = Route.useSearch();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState(token);
+  const [inputError, setInputError] = useState("");
   const [remoteOrder, setRemoteOrder] = useState<Order | null>(null);
   const [trackingError, setTrackingError] = useState("");
   const [trackingLoading, setTrackingLoading] = useState(Boolean(token));
+  const [payment, setPayment] = useState<{ pix: { payload: string; qrDataUrl: string } | null; whatsappNumber: string | null } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    setRemoteOrder(null);
+    setPayment(null);
+    setCopied(false);
+    setTrackingError("");
+    setTrackingLoading(Boolean(token));
     if (!token) return;
     let active = true;
     const load = async () => {
@@ -44,6 +53,7 @@ function AcompanharPage() {
           ready: "pronto", out_for_delivery: "saiu_entrega", completed: "entregue", cancelled: "cancelado",
         };
         if (!active) return;
+        setPayment({ pix: source.pix ?? null, whatsappNumber: source.whatsappNumber ?? null });
         setRemoteOrder({
           id: token,
           code: source.code,
@@ -76,13 +86,14 @@ function AcompanharPage() {
     return () => { active = false; window.clearInterval(timer); };
   }, [token]);
 
-  const normalized = query.trim().startsWith("#")
-    ? query.trim()
-    : `#${query.trim()}`;
-
-  const order = token ? remoteOrder : orders.find(
-    (o) => o.code.toLowerCase() === normalized.toLowerCase()
-  );
+  const order = remoteOrder;
+  const findOrder = (event: React.FormEvent) => {
+    event.preventDefault();
+    const value = parseTrackingInput(query);
+    if (!value) { setInputError("Informe o link de acompanhamento recebido na confirmação."); return; }
+    setInputError("");
+    void navigate({ to: "/acompanhar", search: { token: value, code: "" } });
+  };
 
   const currentStepIdx = order
     ? STEPS.findIndex((s) => s.status === order.status)
@@ -96,7 +107,7 @@ function AcompanharPage() {
             <span className="fp-brand-mark">FP</span>
             <span><span className="fp-brand-name block leading-none">FilaPronta</span><span className="mt-1 block text-[9px] font-extrabold uppercase tracking-[0.2em] text-luxury-text-body">acompanhe seu pedido</span></span>
           </Link>
-          <div className="flex items-center gap-2"><ThemeToggle compact /><Link to="/loja/$slug" params={{ slug: "forno-e-fila" }} className="fp-button-secondary !px-3.5 !py-2.5"><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Voltar ao cardápio</span><span className="sm:hidden">Cardápio</span></Link></div>
+          <div className="flex items-center gap-2"><ThemeToggle compact /><Link to="/" className="fp-button-secondary !px-3.5 !py-2.5"><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Voltar ao início</span><span className="sm:hidden">Início</span></Link></div>
         </div>
       </header>
 
@@ -111,24 +122,43 @@ function AcompanharPage() {
           <section className="fp-card p-5 sm:p-6">
             <div className="flex items-start gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-md bg-luxury-accent-subtle text-luxury-accent"><Search className="h-5 w-5" /></span>
-              <div><h2 className="text-base font-extrabold">Localizar pedido</h2><p className="mt-1 text-xs leading-5 text-luxury-text-body">Digite o código que recebeu na confirmação.</p></div>
+              <div><h2 className="text-base font-extrabold">Localizar pedido</h2><p className="mt-1 text-xs leading-5 text-luxury-text-body">Cole o link de acompanhamento recebido na confirmação.</p></div>
             </div>
-            <label className="mt-6 block text-[10px] font-extrabold uppercase tracking-[0.16em] text-luxury-text-body" htmlFor="order-code">Código do pedido</label>
+            <form onSubmit={findOrder}>
+            <label className="mt-6 block text-[10px] font-extrabold uppercase tracking-[0.16em] text-luxury-text-body" htmlFor="order-code">Link ou identificador do pedido</label>
             <div className="relative mt-2">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-luxury-text-body" />
-              <input id="order-code" type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ex.: #101" className="fp-input pl-10 text-sm" />
+              <input id="order-code" type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cole o link recebido" className="fp-input pl-10 text-sm" />
             </div>
+            <button type="submit" className="fp-button-primary mt-3">Consultar pedido</button>
+            {inputError && <p role="alert" className="mt-2 text-xs text-luxury-support-error">{inputError}</p>}
+            </form>
             <div className="mt-5 flex items-center gap-2 rounded-md bg-luxury-success-layer px-3.5 py-3 text-xs font-semibold text-luxury-success-strong">
               <span className="h-2 w-2 rounded-md bg-luxury-support-success" />
               A atualização acompanha o status informado pela cozinha.
             </div>
             {trackingLoading && <div className="mt-5 rounded-md bg-luxury-surface-base p-4 text-xs font-semibold text-luxury-text-body">Carregando acompanhamento seguro do pedido…</div>}
             {trackingError && <div className="mt-5 rounded-md bg-luxury-error-layer p-4 text-xs leading-5 text-luxury-support-error">{trackingError}</div>}
-            {!token && !order && <div className="mt-5 rounded-md bg-luxury-error-layer p-4 text-xs leading-5 text-luxury-support-error">Nenhum pedido encontrado com o código <strong>{normalized || "informado"}</strong>.</div>}
+            {!token && <p className="mt-5 text-xs text-luxury-text-body">O acompanhamento fica disponível após a confirmação do pedido.</p>}
           </section>
 
           {order && (
             <div className="space-y-5">
+              {payment?.pix && <section className="fp-card space-y-3 p-5">
+                <h2 className="text-lg font-bold">Pagar com Pix</h2>
+                <img src={payment.pix.qrDataUrl} alt="QR Code Pix do pedido" className="h-52 w-52 bg-white p-2" />
+                <label className="block text-xs font-bold">Pix copia e cola
+                  <textarea className="fp-input mt-2 w-full" readOnly value={payment.pix.payload} />
+                </label>
+                <button type="button" className="fp-button-secondary" onClick={() => {
+                  if (payment.pix) void navigator.clipboard.writeText(payment.pix.payload).then(() => setCopied(true)).catch(() => setCopied(false));
+                }}>{copied ? "Copiado" : "Copiar Pix"}</button>
+                <p className="text-sm">Depois de pagar, aguarde a confirmação da loja. Não precisa enviar comprovante.</p>
+              </section>}
+              {payment?.whatsappNumber && <a className="fp-button-secondary" target="_blank" rel="noreferrer"
+                href={"https://wa.me/" + payment.whatsappNumber + "?text=" + encodeURIComponent("Olá! Fiz o pedido " + order.code)}>
+                Acompanhar pelo WhatsApp
+              </a>}
               <section className="fp-card relative isolate overflow-hidden p-5 text-luxury-text-primary sm:p-7">
                 <div className="absolute -right-12 -top-16 -z-10 h-56 w-56 rounded-md bg-luxury-accent/20 blur-2xl" />
                 <div className="flex flex-wrap items-start justify-between gap-4">

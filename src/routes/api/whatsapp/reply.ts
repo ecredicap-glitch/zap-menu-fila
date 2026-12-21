@@ -65,9 +65,15 @@ export const Route = createFileRoute("/api/whatsapp/reply")({
             body: text,
             message_type: "text",
             delivery_status: "accepted",
+            sender_type: "human_panel",
+            sender_user_id: userData.user.id,
           });
           if (insertError) throw insertError;
-          await supabaseAdmin.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversation.id);
+          const { error: updateError } = await supabaseAdmin.from("conversations").update({
+            last_message_at: new Date().toISOString(), last_message_preview: text.slice(0, 80),
+            mode: "human", assigned_to: userData.user.id, needs_human: false,
+          }).eq("id", conversation.id);
+          if (updateError) throw updateError;
           return Response.json({ ok: true });
         } catch (error) {
           console.error("Failed to send WhatsApp reply", error);

@@ -11,7 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { AppStateProvider } from "../lib/app-state";
+
 import { ThemeProvider } from "../components/theme-toggle";
 
 function NotFoundComponent() {
@@ -136,10 +136,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AppStateProvider>
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
-        </AppStateProvider>
+        <Outlet />
       </ThemeProvider>
     </QueryClientProvider>
   );

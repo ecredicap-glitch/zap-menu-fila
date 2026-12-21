@@ -12,20 +12,20 @@ import {
   ArrowRight,
   UtensilsCrossed,
 } from "lucide-react";
-import { useAppState } from "../lib/app-state";
-import { MenuItem, OrderItem } from "../lib/demo-store";
+
+import type { MenuCategory, MenuItem, OrderItem } from "../lib/order-types";
+import { isPaymentMethod, paymentLabels, parseReaisToCents, type PaymentMethod } from "../lib/payment-methods";
 import { ThemeToggle } from "../components/theme-toggle";
 
 export const Route = createFileRoute("/cardapio")({
   component: () => <CardapioPage />,
 });
 
-export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger", storeSlug }: { storeName?: string; storeSlug?: string }) {
-  const { categories, menuItems, createOrder, getQueueEstimate } = useAppState();
+export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }: { storeName?: string; storeSlug?: string }) {
   const navigate = useNavigate();
 
   const [storeName, setStoreName] = useState(initialStoreName);
-  const [remoteMenu, setRemoteMenu] = useState<{ categories: typeof categories; items: MenuItem[] } | null>(null);
+  const [remoteMenu, setRemoteMenu] = useState<{ categories: MenuCategory[]; items: MenuItem[]; paymentMethods: PaymentMethod[] } | null>(null);
   const [menuLoadError, setMenuLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -36,17 +36,24 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryType, setDeliveryType] = useState<"entrega" | "retirada">("entrega");
   const [address, setAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
+  const [changeFor, setChangeFor] = useState("");
+  const [orderNotes, setOrderNotes] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!storeSlug) return;
+    setRemoteMenu(null);
+    setMenuLoadError("");
     const controller = new AbortController();
     fetch(`/api/store/${encodeURIComponent(storeSlug)}`, { signal: controller.signal })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Não foi possível carregar esta loja.");
         setStoreName(payload.store.name);
-        setRemoteMenu({ categories: payload.categories, items: payload.items });
+        const methods = (Array.isArray(payload.store.accepted_payment_methods) ? payload.store.accepted_payment_methods : []).filter(isPaymentMethod) as PaymentMethod[];
+        setRemoteMenu({ categories: payload.categories, items: payload.items, paymentMethods: methods });
+        setPaymentMethod(methods[0] ?? "");
       })
       .catch((loadError: unknown) => {
         if (controller.signal.aborted) return;
@@ -55,10 +62,8 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
     return () => controller.abort();
   }, [storeSlug]);
 
-  const activeCategories = remoteMenu?.categories ?? categories;
-  const activeMenuItems = remoteMenu?.items ?? menuItems;
-
-  const estimate = getQueueEstimate(20);
+  const activeCategories = remoteMenu?.categories ?? [];
+  const activeMenuItems = remoteMenu?.items ?? [];
 
   const visibleItems = activeMenuItems.filter(
     (item) =>
@@ -122,13 +127,6 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
   const cartTotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  const foodImages: Record<string, string> = {
-    "pizza-margherita": "/images/pizza-margherita.jpg",
-    "pizza-portuguesa": "/images/pizza-portuguesa.jpg",
-    "smash-burger": "/images/smash-burger.jpg",
-    "frango-sanduiche": "/images/frango-sanduiche.jpg",
-  };
-
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -144,6 +142,15 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
       setError("Informe o endereço de entrega.");
       return;
     }
+    if (!paymentMethod || !remoteMenu?.paymentMethods.includes(paymentMethod)) {
+      setError("Escolha uma forma de pagamento disponível.");
+      return;
+    }
+    const changeForCents = paymentMethod === "cash" && changeFor.trim() ? parseReaisToCents(changeFor) : null;
+    if (paymentMethod === "cash" && changeFor.trim() && (changeForCents === null || changeForCents < Math.round(cartTotal * 100))) {
+      setError("O valor para troco deve ser igual ou maior que o total.");
+      return;
+    }
 
     if (storeSlug) {
       setSubmitting(true);
@@ -157,9 +164,11 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
             customerPhone: customerPhone.trim(),
             fulfillment: deliveryType === "entrega" ? "delivery" : "pickup",
             address: deliveryType === "entrega" ? address.trim() : undefined,
+            paymentMethod, changeForCents, notes: orderNotes.trim() || undefined,
             items: cart.map((item) => ({
               menuItemId: item.menuItemId,
               quantity: item.quantity,
+              notes: item.notes?.trim() || undefined,
               selectedOptions: (activeMenuItems.find((menuItem) => menuItem.id === item.menuItemId)?.options ?? [])
                 .filter((option) => item.selectedOptions.includes(option.name))
                 .map((option) => option.id),
@@ -182,18 +191,14 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
       return;
     }
 
-    const order = createOrder({
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      deliveryType,
-      ...(deliveryType === "entrega" ? { address: address.trim() } : {}),
-      items: cart,
-      source: "cardapio",
-    });
-
-    setCart([]);
-      navigate({ to: "/acompanhar", search: { code: order.code, token: "" } });
+    setError("Abra o link da loja para fazer um pedido.");
   };
+
+  if (!storeSlug) return (
+    <div className="fp-page grid min-h-screen place-items-center p-6">
+      <section className="fp-card max-w-md p-6"><h1 className="text-xl font-bold">Abra o cardápio da loja</h1><p className="mt-2 text-sm">Use o link enviado pela loja para consultar os produtos e fazer seu pedido.</p><Link to="/" className="fp-button-secondary mt-4">Voltar ao início</Link></section>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-luxury-surface-base pb-24 text-luxury-text-primary lg:pb-8">
@@ -219,9 +224,9 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
           <div className="flex shrink-0 items-center gap-2">
             <div className="flex items-center gap-2 rounded-md bg-luxury-success-layer px-3 py-2 text-[11px] font-bold text-luxury-success-strong sm:text-xs">
               <span className="h-2 w-2 rounded-md bg-luxury-support-success" />
-              <span className="hidden sm:inline">Fila estimada</span>
+              <span className="hidden sm:inline">Prazo</span>
               <Clock className="h-3.5 w-3.5 sm:hidden" />
-              {estimate.estimatedWaitMinutes} min
+              Previsão na confirmação
             </div>
             <ThemeToggle compact />
           </div>
@@ -249,7 +254,7 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
             </p>
             <div className="mt-6 inline-flex items-center gap-2 rounded-md bg-luxury-accent-soft px-4 py-2.5 text-xs font-semibold text-luxury-text-primary">
               <Clock className="h-4 w-4" />
-              Tempo de espera agora: {estimate.estimatedWaitMinutes} min
+              A previsão será informada na confirmação.
             </div>
           </div>
         </section>
@@ -286,15 +291,15 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
             </div>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {menuLoadError ? <div className="fp-card p-8 text-center text-sm font-semibold text-luxury-support-error">{menuLoadError}</div> : !remoteMenu && storeSlug ? <div className="fp-card p-8 text-center text-sm font-semibold text-luxury-text-body">Carregando cardápio…</div> : visibleItems.map((item) => (
+                {menuLoadError ? <div className="fp-card p-8 text-center text-sm font-semibold text-luxury-support-error">{menuLoadError}</div> : !remoteMenu && storeSlug ? <div className="fp-card p-8 text-center text-sm font-semibold text-luxury-text-body">Carregando cardápio…</div> : visibleItems.length === 0 ? <div className="fp-card p-8 text-center text-sm text-luxury-text-body">Nenhum produto disponível nesta categoria.</div> : visibleItems.map((item) => (
                 <article
                   key={item.id}
                   className="fp-card group overflow-hidden rounded-md transition duration-200"
                 >
                   <div className="relative h-44 overflow-hidden bg-luxury-surface-base">
-                    {(item.imageUrl || foodImages[item.id]) ? (
+                    {(item.imageUrl) ? (
                       <img
-                        src={item.imageUrl || foodImages[item.id]}
+                        src={item.imageUrl}
                         alt={item.name}
                         loading="lazy"
                         className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
@@ -377,7 +382,7 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
                   <p className="text-[11px] text-luxury-text-body">{cartItemCount} {cartItemCount === 1 ? "item" : "itens"} selecionados</p>
                 </div>
               </div>
-              <span className="rounded-md bg-luxury-success-layer px-2.5 py-1 text-[10px] font-extrabold text-luxury-success-strong">{estimate.estimatedWaitMinutes} min</span>
+              <span className="rounded-md bg-luxury-success-layer px-2.5 py-1 text-[10px] font-extrabold text-luxury-success-strong">Previsão no pedido</span>
             </div>
 
             {cart.length === 0 ? (
@@ -396,6 +401,10 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
                       <p className="font-semibold text-luxury-text-primary">{item.quantity}× {item.name}</p>
                       {item.selectedOptions.length > 0 && <p className="mt-0.5 text-[10px] text-luxury-text-body">+ {item.selectedOptions.join(", ")}</p>}
                       <p className="mt-1 font-semibold text-luxury-text-primary">R$ {(item.unitPrice * item.quantity).toFixed(2)}</p>
+                      <input className="fp-input mt-2" maxLength={200} aria-label={"Observação de " + item.name}
+                        placeholder="Observação do item" value={item.notes ?? ""}
+                        onChange={(event) => setCart((current) => current.map((entry, index) =>
+                          index === idx ? { ...entry, notes: event.target.value } : entry))} />
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <button type="button" onClick={() => updateQty(idx, -1)} className="rounded-md border border-luxury-border-subtle p-1.5 text-luxury-text-body hover:bg-luxury-surface-base" aria-label="Diminuir quantidade">
@@ -433,14 +442,28 @@ export function CardapioPage({ storeName: initialStoreName = "Pizzaria & Burger"
                 </div>
               )}
 
-              {error && <p className="rounded-md bg-luxury-error-layer p-3 text-xs font-semibold text-luxury-accent">{error}</p>}
+              <label className="block text-xs font-bold">Forma de pagamento
+                <select className="fp-input mt-2" value={paymentMethod} onChange={(event) => {
+                  if (isPaymentMethod(event.target.value)) setPaymentMethod(event.target.value);
+                }}>
+                  {!paymentMethod && <option value="">Nenhuma forma disponível</option>}
+                  {remoteMenu?.paymentMethods.map((method) => <option key={method} value={method}>{paymentLabels[method]}</option>)}
+                </select>
+              </label>
+              {paymentMethod === "cash" && <label className="block text-xs font-bold">Troco para quanto? (opcional)
+                <input className="fp-input mt-2" inputMode="decimal" value={changeFor} onChange={(event) => setChangeFor(event.target.value)} placeholder="Ex.: 50,00" />
+              </label>}
+              <label className="block text-xs font-bold">Observação do pedido (opcional)
+                <textarea className="fp-input mt-2" maxLength={500} value={orderNotes} onChange={(event) => setOrderNotes(event.target.value)} />
+              </label>
+              {error && <p role="alert" className="rounded-md bg-luxury-error-layer p-3 text-xs font-semibold text-luxury-accent">{error}</p>}
 
               <div className="flex items-center justify-between border-t border-luxury-border-subtle pt-4 text-sm font-extrabold">
                 <span>Total</span>
                 <span className="text-lg">R$ {cartTotal.toFixed(2)}</span>
               </div>
 
-              <button type="submit" disabled={submitting || Boolean(menuLoadError) || Boolean(storeSlug && !remoteMenu)} className="fp-button-primary w-full py-3.5 text-xs disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="submit" disabled={submitting || Boolean(menuLoadError) || !remoteMenu} className="fp-button-primary w-full py-3.5 text-xs disabled:cursor-not-allowed disabled:opacity-60">
                 <CheckCircle2 className="h-4 w-4" /> {submitting ? "Enviando pedido…" : "Finalizar pedido"}
               </button>
               <p className="text-center text-[10px] text-luxury-text-tertiary">Acompanhe o preparo em tempo real.</p>
