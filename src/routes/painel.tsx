@@ -21,6 +21,8 @@ import { ThemeToggle } from "../components/theme-toggle";
 import { authErrorMessage } from "../lib/auth-errors";
 import { OrderAlert, useOrderAlert } from "../components/order-alert";
 import { isPaymentMethod, paymentLabels } from "../lib/payment-methods";
+import { CashSummary } from "../components/cash-summary";
+import { PaymentSettings } from "../components/payment-settings";
 
 export const Route = createFileRoute("/painel")({
   component: PainelPage,
@@ -328,7 +330,18 @@ function PainelPage() {
     setNewItemPrice("");
   };
 
-  const [tab, setTab] = useState<"cozinha" | "cardapio" | "whatsapp">("cozinha");
+  const [tab, setTab] = useState<"cozinha" | "cardapio" | "whatsapp" | "caixa" | "pagamentos">("cozinha");
+  const markPayment = async (order: Order, paid: boolean) => {
+    if (!window.confirm(paid ? "Conferi no app do banco?" : "Desfazer a marcação de pagamento?")) return;
+    const client = supabase as unknown as { rpc: (name: string, args: object) => Promise<{ error: unknown }> };
+    const { error } = await client.rpc("mark_order_paid", {
+      p_order_id: order.id, p_paid: paid, p_method: order.paymentMethod ?? null, p_note: null,
+    });
+    if (error) { setOperationError("Não foi possível atualizar o pagamento."); return; }
+    setOperationError("");
+    setPersistedOrders((current) => current?.map((entry) => entry.id === order.id
+      ? { ...entry, paymentStatus: paid ? "paid" : "pending" } : entry) ?? current);
+  };
   const estimate = calculateQueueEstimate(displayOrders.map((order) => ({ id: order.id, status: order.status, prepMinutes: order.prepMinutes, createdAt: order.createdAt })), 20, 2);
 
   if (authFailure) {
@@ -354,6 +367,8 @@ function PainelPage() {
   }
 
   const tabs = [
+    { id: "pagamentos" as const, label: "Pagamentos", icon: CheckCircle2 },
+    { id: "caixa" as const, label: "Caixa", icon: CheckCircle2 },
     { id: "cozinha" as const, label: "Cozinha & fila", icon: ChefHat },
     { id: "cardapio" as const, label: "Cardápio", icon: UtensilsCrossed },
     { id: "whatsapp" as const, label: "Conversas", icon: MessageSquare },
@@ -549,6 +564,10 @@ function PainelPage() {
                           {order.notes && <p className="font-bold text-luxury-support-warning">Observação: {order.notes}</p>}
                           {order.paymentMethod === "pix_prepaid" && order.paymentStatus === "pending" &&
                             <p className="font-bold text-luxury-support-warning">Aguardando pagamento · confirme o Pix antes de avançar.</p>}
+                          {order.paymentMethod && <button type="button" className="fp-button-secondary mt-2"
+                            onClick={() => void markPayment(order, order.paymentStatus !== "paid")}>
+                            {order.paymentStatus === "paid" ? "Desfazer" : "Marcar como pago"}
+                          </button>}
                         </div>
                         <div className="mt-4 flex items-center justify-between border-t border-luxury-border-subtle pt-4">
                           <span className="text-sm font-black">R$ {order.total.toFixed(2)}</span>
@@ -722,6 +741,8 @@ function PainelPage() {
           )}
 
           {tab === "whatsapp" && <ConversationInbox establishmentId={establishmentId} />}
+          {tab === "caixa" && <CashSummary establishmentId={establishmentId} />}
+          {tab === "pagamentos" && <PaymentSettings establishmentId={establishmentId} />}
         </div>
       </main>
     </div>
