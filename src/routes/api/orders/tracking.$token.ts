@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { tableNumberFromOrder } from "../../../lib/table-orders";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/api/orders/tracking/$token")({
           const { supabaseAdmin } = await import("../../../integrations/supabase/client.server");
           const { data, error } = await supabaseAdmin
             .from("orders")
-            .select("id, code, tracking_token, status, fulfillment, total_cents, preparation_minutes, estimated_wait_min, estimated_wait_max, created_at, payment_method, payment_status, customers(name), order_items(name_snapshot, unit_price_cents, quantity, options), establishments(name, phone, pix_key, pix_receiver_name, pix_receiver_city)")
+            .select("*, customers(name), order_items(name_snapshot, unit_price_cents, quantity, options), establishments(name, phone, pix_key, pix_receiver_name, pix_receiver_city)")
             .eq("tracking_token", params.token)
             .maybeSingle();
           if (error) throw error;
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/api/orders/tracking/$token")({
           const first = <T,>(value: T | T[] | null): T | null => Array.isArray(value) ? value[0] ?? null : value;
           const customer = first(data.customers);
           const store = first(data.establishments);
+          const tableNumber = tableNumberFromOrder(data);
           let pix: { payload: string; qrDataUrl: string } | null = null;
           if (data.payment_method === "pix_prepaid" && data.payment_status === "pending" && store) {
             const { createPixQr } = await import("../../../lib/pix-qr.server");
@@ -33,7 +35,8 @@ export const Route = createFileRoute("/api/orders/tracking/$token")({
             order: {
               code: data.code,
               status: data.status,
-              fulfillment: data.fulfillment,
+              fulfillment: tableNumber ? "dine_in" : data.fulfillment,
+              tableNumber,
               total: data.total_cents / 100,
               estimatedWaitMin: data.estimated_wait_min,
               estimatedWaitMax: data.estimated_wait_max,

@@ -1,12 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isPaymentMethod } from "../../lib/payment-methods";
 import { buildPixPayload } from "../../lib/pix";
+import { validateOrderFulfillment } from "../../lib/table-orders";
+import { z } from "zod";
 
 interface OrderRequest {
   slug?: string;
   customerName?: string;
   customerPhone?: string;
-  fulfillment?: "pickup" | "delivery";
+  fulfillment?: "pickup" | "delivery" | "dine_in";
+  tableNumber?: string;
   address?: string;
   paymentMethod?: string;
   changeForCents?: number | null;
@@ -15,6 +18,15 @@ interface OrderRequest {
   requestId?: string;
 }
 
+const requestSchema = z.object({
+  slug: z.string().optional(), customerName: z.string().optional(), customerPhone: z.string().optional(),
+  fulfillment: z.enum(["pickup", "delivery", "dine_in"]).optional(), tableNumber: z.string().optional(),
+  address: z.string().optional(), paymentMethod: z.string().optional(), changeForCents: z.number().nullable().optional(),
+  notes: z.string().optional(), requestId: z.string().optional(),
+  items: z.array(z.object({ menuItemId: z.string().optional(), quantity: z.number().optional(),
+    selectedOptions: z.array(z.string()).optional(), notes: z.string().optional() })).optional(),
+});
+
 export const Route = createFileRoute("/api/orders")({
   server: {
     handlers: {
@@ -22,7 +34,12 @@ export const Route = createFileRoute("/api/orders")({
         try {
           const size = Number(request.headers.get("content-length") ?? 0);
           if (size > 32_000) return Response.json({ error: "Pedido muito grande." }, { status: 413 });
-          const body = await request.json() as OrderRequest;
+          const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+          if (!parsed.success) return Response.json({ error: "Pedido inválido." }, { status: 400 });
+          const body = parsed.data;
+          let fulfillment;
+          try { fulfillment = validateOrderFulfillment(body.fulfillment, body.tableNumber); }
+          catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Mesa inválida." }, { status: 400 }); }
           if (!body.slug || !body.customerName || !body.customerPhone || !Array.isArray(body.items) || !body.requestId) {
             return Response.json({ error: "Preencha os dados do pedido." }, { status: 400 });
           }
@@ -57,11 +74,11 @@ export const Route = createFileRoute("/api/orders")({
           const rpcClient = supabaseAdmin as unknown as {
             rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message: string } | null }>;
           };
-          const { data, error } = await rpcClient.rpc("create_customer_order", {
+          const orderArgs = {
             p_slug: body.slug,
             p_customer_name: body.customerName.trim(),
             p_customer_phone: body.customerPhone.trim(),
-            p_fulfillment: body.fulfillment ?? "delivery",
+            p_fulfillment: fulfillment.fulfillment,
             p_delivery_address: body.address?.trim() || null,
             p_items: body.items.map((item) => ({
               menu_item_id: item.menuItemId,
@@ -73,10 +90,21 @@ export const Route = createFileRoute("/api/orders")({
             p_change_for_cents: body.changeForCents ?? null,
             p_notes: body.notes?.trim() || null,
             p_channel: "digital",
-            p_idempotency_key: `web:${body.requestId}`,
+            p_idempotency_key: `${fulfillment.tableNumber ? "table" : "web"}:${body.requestId}`,
             p_conversation_id: null,
-          });
+          };
+          const tableArgs = {
+            p_slug: orderArgs.p_slug, p_customer_name: orderArgs.p_customer_name, p_customer_phone: orderArgs.p_customer_phone,
+            p_items: orderArgs.p_items, p_table_number: fulfillment.tableNumber,
+            p_idempotency_key: orderArgs.p_idempotency_key, p_payment_method: orderArgs.p_payment_method,
+            p_change_for_cents: orderArgs.p_change_for_cents, p_notes: orderArgs.p_notes,
+          };
+          const { data, error } = await rpcClient.rpc(fulfillment.tableNumber ? "create_table_order" : "create_customer_order",
+            fulfillment.tableNumber ? tableArgs : orderArgs);
           if (error) {
+            if (fulfillment.tableNumber && (error.code === "PGRST202" || error.code === "42883")) {
+              return Response.json({ error: "Pedidos por mesa ainda não estão ativados nesta loja. Chame a equipe para pedir." }, { status: 503 });
+            }
             const notFound = error.code === "P0002";
             return Response.json({ error: notFound ? "Loja não encontrada ou indisponível." : "Não foi possível confirmar o pedido. Confira os itens e tente novamente." }, { status: notFound ? 404 : 400 });
           }

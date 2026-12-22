@@ -16,12 +16,18 @@ import {
 import type { MenuCategory, MenuItem, OrderItem } from "../lib/order-types";
 import { isPaymentMethod, paymentLabels, parseReaisToCents, type PaymentMethod } from "../lib/payment-methods";
 import { ThemeToggle } from "../components/theme-toggle";
+import { parseTableNumber } from "../lib/table-orders";
 
 export const Route = createFileRoute("/cardapio")({
+  head: () => ({ meta: [
+    { title: "Cardápio digital — FilaPronta" }, { name: "description", content: "Abra o cardápio da sua loja para fazer um pedido." },
+    { property: "og:title", content: "Cardápio digital — FilaPronta" }, { property: "og:description", content: "Faça seu pedido e acompanhe a cozinha." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: () => <CardapioPage />,
 });
 
-export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }: { storeName?: string; storeSlug?: string }) {
+export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug, tableNumber = null, invalidTable = false }: { storeName?: string; storeSlug?: string; tableNumber?: string | null; invalidTable?: boolean }) {
   const navigate = useNavigate();
 
   const [storeName, setStoreName] = useState(initialStoreName);
@@ -130,6 +136,9 @@ export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (invalidTable || (tableNumber !== null && !parseTableNumber(tableNumber))) {
+      setError("Mesa inválida. Peça à equipe o QR Code correto."); return;
+    }
     if (cart.length === 0) {
       setError("Adicione pelo menos um item ao carrinho.");
       return;
@@ -138,7 +147,7 @@ export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }
       setError("Informe seu nome e WhatsApp para acompanhar o pedido.");
       return;
     }
-    if (deliveryType === "entrega" && !address.trim()) {
+    if (!tableNumber && deliveryType === "entrega" && !address.trim()) {
       setError("Informe o endereço de entrega.");
       return;
     }
@@ -162,8 +171,9 @@ export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }
             slug: storeSlug,
             customerName: customerName.trim(),
             customerPhone: customerPhone.trim(),
-            fulfillment: deliveryType === "entrega" ? "delivery" : "pickup",
-            address: deliveryType === "entrega" ? address.trim() : undefined,
+            fulfillment: tableNumber ? "dine_in" : deliveryType === "entrega" ? "delivery" : "pickup",
+            tableNumber: tableNumber ?? undefined,
+            address: !tableNumber && deliveryType === "entrega" ? address.trim() : undefined,
             paymentMethod, changeForCents, notes: orderNotes.trim() || undefined,
             items: cart.map((item) => ({
               menuItemId: item.menuItemId,
@@ -206,7 +216,7 @@ export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <a
-              href={storeSlug ? `/loja/${storeSlug}` : "/"}
+              href={storeSlug ? `/loja/${storeSlug}${tableNumber ? `?mesa=${tableNumber}` : ""}` : "/"}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-luxury-accent text-sm font-black text-luxury-text-primary shadow-none"
               aria-label="Voltar ao início"
             >
@@ -234,6 +244,8 @@ export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
+        {tableNumber && <div role="status" className="mb-5 rounded-md border border-luxury-border-subtle bg-luxury-success-layer p-4 font-bold text-luxury-success-strong">Consumo no local · Mesa {tableNumber}. Seu pedido será servido nesta mesa.</div>}
+        {invalidTable && <p role="alert" className="mb-5 rounded-md bg-luxury-error-layer p-4 text-luxury-support-error">Mesa inválida. Peça à equipe o QR Code correto.</p>}
         <section className="fp-hero relative isolate overflow-hidden rounded-2xl bg-luxury-surface-base text-luxury-text-primary">
           <img
             src="/images/pizza-hero.jpg"
@@ -430,12 +442,12 @@ export function CardapioPage({ storeName: initialStoreName = "Loja", storeSlug }
                 <input type="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="(11) 99999-9999" className="mt-1.5 w-full rounded-md border border-luxury-border-subtle bg-luxury-surface-card px-3 py-2.5 text-xs outline-none transition placeholder:text-luxury-text-tertiary focus:border-luxury-accent focus:ring-2 focus:ring-luxury-accent/15" />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              {!tableNumber && !invalidTable && <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => setDeliveryType("entrega")} className={`rounded-md border py-2.5 text-xs font-bold transition ${deliveryType === "entrega" ? "border-luxury-support-success bg-luxury-success-layer text-luxury-success-strong" : "border-luxury-border-subtle bg-luxury-surface-card text-luxury-text-body hover:bg-luxury-surface-base"}`}>Entrega</button>
                 <button type="button" onClick={() => setDeliveryType("retirada")} className={`rounded-md border py-2.5 text-xs font-bold transition ${deliveryType === "retirada" ? "border-luxury-support-success bg-luxury-success-layer text-luxury-success-strong" : "border-luxury-border-subtle bg-luxury-surface-card text-luxury-text-body hover:bg-luxury-surface-base"}`}>Retirada</button>
-              </div>
+              </div>}
 
-              {deliveryType === "entrega" && (
+              {!tableNumber && !invalidTable && deliveryType === "entrega" && (
                 <div>
                   <label className="block text-[11px] font-bold text-luxury-text-primary">Endereço de entrega</label>
                   <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua, número e bairro" className="mt-1.5 w-full rounded-md border border-luxury-border-subtle bg-luxury-surface-card px-3 py-2.5 text-xs outline-none transition placeholder:text-luxury-text-tertiary focus:border-luxury-accent focus:ring-2 focus:ring-luxury-accent/15" />

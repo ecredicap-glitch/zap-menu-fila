@@ -8,6 +8,11 @@ import { ThemeToggle } from "../components/theme-toggle";
 import { parseTrackingInput } from "../lib/tracking-input";
 
 export const Route = createFileRoute("/acompanhar")({
+  head: () => ({ meta: [
+    { title: "Acompanhe seu pedido — FilaPronta" }, { name: "description", content: "Consulte o preparo e a previsão do seu pedido." },
+    { property: "og:title", content: "Acompanhe seu pedido — FilaPronta" }, { property: "og:description", content: "Da cozinha à entrega, retirada ou mesa." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   validateSearch: (search: Record<string, unknown>) => ({
     code: typeof search["code"] === "string" ? search["code"] : "",
     token: typeof search["token"] === "string" ? search["token"] : "",
@@ -59,7 +64,8 @@ function AcompanharPage() {
           code: source.code,
           customerName: source.customerName,
           customerPhone: "",
-          deliveryType: source.fulfillment === "delivery" ? "entrega" : "retirada",
+          deliveryType: source.fulfillment === "dine_in" ? "mesa" : source.fulfillment === "delivery" ? "entrega" : "retirada",
+          tableNumber: source.tableNumber ?? null,
           status: statusMap[source.status] ?? "recebido",
           items: source.items.map((item: { name: string; quantity: number; unitPrice: number; options?: Array<{ name: string }> }) => ({
             menuItemId: item.name,
@@ -95,8 +101,10 @@ function AcompanharPage() {
     void navigate({ to: "/acompanhar", search: { token: value, code: "" } });
   };
 
+  const steps = order?.deliveryType === "entrega" ? STEPS : STEPS.filter((step) => step.status !== "saiu_entrega")
+    .map((step) => step.status === "entregue" ? { ...step, label: order?.deliveryType === "mesa" ? "Servido" : "Retirado" } : step);
   const currentStepIdx = order
-    ? STEPS.findIndex((s) => s.status === order.status)
+    ? steps.findIndex((s) => s.status === order.status)
     : -1;
 
   return (
@@ -114,8 +122,8 @@ function AcompanharPage() {
       <main className="mx-auto max-w-6xl px-4 pb-12 pt-8 sm:px-6 sm:pt-12">
         <div className="mb-7 max-w-2xl">
           <p className="fp-kicker">Do forno até você</p>
-          <h1 className="mt-2 text-3xl font-black tracking-[-0.06em] sm:text-4xl">Seu pedido está a caminho.</h1>
-          <p className="mt-2 text-sm leading-6 text-luxury-text-body">Consulte a etapa atual e a previsão de chegada sem precisar perguntar no WhatsApp.</p>
+          <h1 className="mt-2 text-3xl font-black tracking-[-0.06em] sm:text-4xl">{order?.deliveryType === "mesa" ? "Seu pedido será servido na mesa." : "Seu pedido está a caminho."}</h1>
+          <p className="mt-2 text-sm leading-6 text-luxury-text-body">Consulte a etapa atual e a previsão do pedido sem precisar perguntar no WhatsApp.</p>
         </div>
 
         <div className="grid items-start gap-5 lg:grid-cols-[0.72fr_1.28fr]">
@@ -166,6 +174,7 @@ function AcompanharPage() {
                     <span className="text-[10px] font-extrabold uppercase tracking-[0.19em] text-luxury-accent">Pedido {order.code}</span>
                     <h2 className="mt-2 text-2xl font-black tracking-[-0.045em]">{ORDER_STATUS_LABEL[order.status]}</h2>
                     <p className="mt-1 text-xs text-luxury-text-body">Para {order.customerName}</p>
+                    {order.tableNumber && <p className="mt-2 font-bold text-luxury-success-strong">Mesa {order.tableNumber} · Consumo no local</p>}
                   </div>
                   <div className="border border-luxury-border-subtle bg-luxury-surface-card px-4 py-3">
                     <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-luxury-text-body"><Clock className="h-3.5 w-3.5 text-luxury-accent" /> Previsão</span>
@@ -173,9 +182,9 @@ function AcompanharPage() {
                   </div>
                 </div>
                 <div className="mt-6 h-2 overflow-hidden rounded-md bg-luxury-border-subtle">
-                  <div className="h-full rounded-md bg-gradient-to-r from-luxury-accent to-luxury-support-warning transition-all" style={{ width: `${Math.max(8, ((currentStepIdx + 1) / STEPS.length) * 100)}%` }} />
+                  <div className="h-full rounded-md bg-gradient-to-r from-luxury-accent to-luxury-support-warning transition-all" style={{ width: `${Math.max(8, ((currentStepIdx + 1) / steps.length) * 100)}%` }} />
                 </div>
-                <div className="mt-2 flex justify-between text-[9px] font-semibold uppercase tracking-wider text-luxury-text-body"><span>Recebido</span><span>Entrega</span></div>
+                <div className="mt-2 flex justify-between text-[9px] font-semibold uppercase tracking-wider text-luxury-text-body"><span>Recebido</span><span>{order.deliveryType === "mesa" ? "Servido na mesa" : order.deliveryType === "retirada" ? "Retirada" : "Entrega"}</span></div>
               </section>
 
               <section className="fp-card p-5 sm:p-6">
@@ -184,14 +193,14 @@ function AcompanharPage() {
                   <span className="rounded-md bg-luxury-success-layer px-3 py-1.5 text-[10px] font-extrabold text-luxury-success-strong">AO VIVO</span>
                 </div>
                 <div className="mt-6 grid gap-3 sm:grid-cols-5">
-                  {STEPS.map((step, idx) => {
+                  {steps.map((step, idx) => {
                     const done = currentStepIdx >= idx;
                     const Icon = idx === 1 ? ChefHat : idx === 3 ? Truck : CheckCircle2;
                     return (
                       <div key={step.status} className={`relative flex gap-3 rounded-md p-3 sm:flex-col sm:items-center sm:text-center ${done ? "bg-luxury-surface-base" : "bg-luxury-surface-card"}`}>
                         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${done ? "bg-luxury-support-success text-luxury-text-primary" : "border border-luxury-border-subtle bg-luxury-surface-card text-luxury-text-tertiary"}`}><Icon className="h-4 w-4" /></span>
                         <span className={`self-center text-[11px] font-extrabold leading-4 sm:self-auto ${done ? "text-luxury-text-primary" : "text-luxury-text-body"}`}>{step.label}</span>
-                        {idx < STEPS.length - 1 && <span className={`absolute bottom-[-.45rem] left-7 h-2 w-[2px] sm:bottom-auto sm:left-auto sm:right-[-.45rem] sm:top-1/2 sm:h-[2px] sm:w-2 ${currentStepIdx > idx ? "bg-luxury-support-success" : "bg-luxury-border-subtle"}`} />}
+                        {idx < steps.length - 1 && <span className={`absolute bottom-[-.45rem] left-7 h-2 w-[2px] sm:bottom-auto sm:left-auto sm:right-[-.45rem] sm:top-1/2 sm:h-[2px] sm:w-2 ${currentStepIdx > idx ? "bg-luxury-support-success" : "bg-luxury-border-subtle"}`} />}
                       </div>
                     );
                   })}

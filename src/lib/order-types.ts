@@ -38,7 +38,8 @@ export interface Order {
   code: string;
   customerName: string;
   customerPhone: string;
-  deliveryType: "entrega" | "retirada";
+  deliveryType: "entrega" | "retirada" | "mesa";
+  tableNumber?: string | null;
   address?: string;
   status: OrderStatus;
   items: OrderItem[];

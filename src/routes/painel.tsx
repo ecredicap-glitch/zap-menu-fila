@@ -23,8 +23,15 @@ import { OrderAlert, useOrderAlert } from "../components/order-alert";
 import { isPaymentMethod, paymentLabels } from "../lib/payment-methods";
 import { CashSummary } from "../components/cash-summary";
 import { PaymentSettings } from "../components/payment-settings";
+import { TableQrGenerator } from "../components/table-qr-generator";
+import { tableNumberFromOrder } from "../lib/table-orders";
 
 export const Route = createFileRoute("/painel")({
+  head: () => ({ meta: [
+    { title: "Painel de operação — FilaPronta" }, { name: "description", content: "Gerencie pedidos, cozinha, mesas e pagamentos da sua loja." },
+    { property: "og:title", content: "Painel de operação — FilaPronta" }, { property: "og:description", content: "Pedidos e fila unificados para a sua equipe." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: PainelPage,
 });
 
@@ -160,7 +167,7 @@ function PainelPage() {
       const { data, error: ordersError } = await supabase
         .from("orders")
         .select(
-          "id, code, channel, fulfillment, status, total_cents, preparation_minutes, estimated_wait_max, created_at, delivery_address, payment_method, payment_status, change_for_cents, notes, customers(name, phone), order_items(name_snapshot, quantity, unit_price_cents, options, notes)",
+          "*, customers(name, phone), order_items(name_snapshot, quantity, unit_price_cents, options, notes)",
         )
         .eq("establishment_id", establishmentId)
         .order("created_at", { ascending: false })
@@ -179,13 +186,15 @@ function PainelPage() {
       };
       const normalized = (data ?? []).map((row) => {
         const customer = one(row.customers);
+        const tableNumber = tableNumberFromOrder(row);
         return {
           id: row.id,
           code: row.code,
           customerName: customer?.name ?? "Cliente",
           customerPhone: customer?.phone ?? "",
           deliveryType:
-            row.fulfillment === "delivery" ? ("entrega" as const) : ("retirada" as const),
+            tableNumber ? ("mesa" as const) : row.fulfillment === "delivery" ? ("entrega" as const) : ("retirada" as const),
+          tableNumber,
           ...(row.delivery_address !== null ? { address: row.delivery_address } : {}),
           status: statuses[row.status] ?? ("recebido" as const),
           paymentMethod: row.payment_method, paymentStatus: row.payment_status, changeForCents: row.change_for_cents, notes: row.notes,
@@ -330,7 +339,7 @@ function PainelPage() {
     setNewItemPrice("");
   };
 
-  const [tab, setTab] = useState<"cozinha" | "cardapio" | "whatsapp" | "caixa" | "pagamentos">("cozinha");
+  const [tab, setTab] = useState<"cozinha" | "cardapio" | "whatsapp" | "caixa" | "pagamentos" | "mesas">("cozinha");
   const markPayment = async (order: Order, paid: boolean) => {
     if (!window.confirm(paid ? "Conferi no app do banco?" : "Desfazer a marcação de pagamento?")) return;
     const client = supabase as unknown as { rpc: (name: string, args: object) => Promise<{ error: unknown }> };
@@ -367,6 +376,7 @@ function PainelPage() {
   }
 
   const tabs = [
+    { id: "mesas" as const, label: "Mesas & QR Codes", icon: UtensilsCrossed },
     { id: "pagamentos" as const, label: "Pagamentos", icon: CheckCircle2 },
     { id: "caixa" as const, label: "Caixa", icon: CheckCircle2 },
     { id: "cozinha" as const, label: "Cozinha & fila", icon: ChefHat },
@@ -537,6 +547,7 @@ function PainelPage() {
                           </span>
                         </div>
                         <div className="mt-4 flex flex-wrap items-center gap-2">
+                          {order.tableNumber && <span className="rounded-md bg-luxury-success-layer px-3 py-1 text-xs font-bold text-luxury-success-strong">Mesa {order.tableNumber} · No local</span>}
                           <span className="rounded-md bg-luxury-accent-subtle px-2.5 py-1 text-[10px] font-extrabold text-luxury-accent">
                             {ORDER_STATUS_LABEL[order.status]}
                           </span>
@@ -743,6 +754,7 @@ function PainelPage() {
           {tab === "whatsapp" && <ConversationInbox establishmentId={establishmentId} />}
           {tab === "caixa" && <CashSummary establishmentId={establishmentId} />}
           {tab === "pagamentos" && <PaymentSettings establishmentId={establishmentId} />}
+          {tab === "mesas" && <TableQrGenerator storeSlug={storeSlug} />}
         </div>
       </main>
     </div>
