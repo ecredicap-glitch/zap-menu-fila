@@ -4,7 +4,8 @@
 - [x] Revisar a proposta e registrar o plano de implementação seguro
 - [x] Preparar identificação da mesa no cardápio, painel e acompanhamento
 - [x] Adicionar geração local de QR Codes e impressão no painel
-- [ ] Aplicar a alteração de mesas e verificar pedidos reais — aguarda restabelecer a conexão do Lovable Cloud
+- [ ] Restaurar a migration remota `0019_private_pix_and_payment_guards` no repositório e criar `0020_table_orders.sql`
+- [ ] Aplicar a alteração de mesas e verificar pedidos reais
 - [ ] Ativar Pix automático — aguarda escolha do serviço de pagamentos e suas credenciais
 - [ ] Verificar testes e interface das partes preparadas
 
