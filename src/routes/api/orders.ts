@@ -56,7 +56,7 @@ export const Route = createFileRoute("/api/orders")({
           }
           const { supabaseAdmin } = await import("../../integrations/supabase/client.server");
           const { data: store, error: storeError } = await supabaseAdmin.from("establishments")
-            .select("accepted_payment_methods, pix_key, pix_receiver_name, pix_receiver_city")
+            .select("id, accepted_payment_methods")
             .eq("slug", body.slug).eq("is_active", true).maybeSingle();
           if (storeError) throw storeError;
           if (!store) return Response.json({ error: "Loja não encontrada." }, { status: 404 });
@@ -64,9 +64,15 @@ export const Route = createFileRoute("/api/orders")({
             return Response.json({ error: "Forma de pagamento indisponível nesta loja." }, { status: 400 });
           }
           if (body.paymentMethod === "pix_prepaid") {
+            const { data: pixSettings, error: pixError } = await supabaseAdmin
+              .from("establishment_payment_settings")
+              .select("pix_key, pix_receiver_name, pix_receiver_city")
+              .eq("establishment_id", store.id)
+              .maybeSingle();
+            if (pixError) throw pixError;
             try {
-              buildPixPayload({ key: store.pix_key ?? "", receiverName: store.pix_receiver_name ?? "",
-                receiverCity: store.pix_receiver_city ?? "", amountCents: 1, txid: "validacao" });
+              buildPixPayload({ key: pixSettings?.pix_key ?? "", receiverName: pixSettings?.pix_receiver_name ?? "",
+                receiverCity: pixSettings?.pix_receiver_city ?? "", amountCents: 1, txid: "validacao" });
             } catch {
               return Response.json({ error: "Pix agora não está configurado nesta loja." }, { status: 400 });
             }

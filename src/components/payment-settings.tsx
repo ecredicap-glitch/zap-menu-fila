@@ -12,27 +12,42 @@ export function PaymentSettings({ establishmentId }: { establishmentId: string }
   useEffect(() => {
     if (!establishmentId) return;
     let active = true;
-    void supabase.from("establishments").select("pix_key,pix_key_type,pix_receiver_name,pix_receiver_city,accepted_payment_methods")
-      .eq("id", establishmentId).single().then(({ data, error }) => {
-        if (!active) return;
-        if (error || !data) { setNotice("Não foi possível carregar a configuração."); return; }
-        setKey(data.pix_key ?? ""); setKind(data.pix_key_type ?? "random");
-        setName(data.pix_receiver_name ?? ""); setCity(data.pix_receiver_city ?? "");
-        setMethods((data.accepted_payment_methods ?? []).filter(isPaymentMethod));
-      });
+    void Promise.all([
+      supabase.from("establishments").select("accepted_payment_methods").eq("id", establishmentId).single(),
+      supabase.from("establishment_payment_settings").select("pix_key,pix_key_type,pix_receiver_name,pix_receiver_city").eq("establishment_id", establishmentId).maybeSingle(),
+    ]).then(([storeRes, pixRes]) => {
+      if (!active) return;
+      if (storeRes.error || !storeRes.data || pixRes.error) { setNotice("Não foi possível carregar a configuração."); return; }
+      setMethods((storeRes.data.accepted_payment_methods ?? []).filter(isPaymentMethod));
+      setKey(pixRes.data?.pix_key ?? ""); setKind(pixRes.data?.pix_key_type ?? "random");
+      setName(pixRes.data?.pix_receiver_name ?? ""); setCity(pixRes.data?.pix_receiver_city ?? "");
+    });
     return () => { active = false; };
   }, [establishmentId]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!methods.length || (methods.includes("pix_prepaid") && (!key.trim() || !name.trim() || !city.trim()))) {
+    const hasPixFields = Boolean(key.trim() || name.trim() || city.trim());
+    const completePix = Boolean(key.trim() && name.trim() && city.trim());
+    if (!methods.length || (methods.includes("pix_prepaid") && !completePix) || (hasPixFields && !completePix)) {
       setNotice("Selecione uma forma e preencha os dados do Pix antecipado."); return;
     }
-    const { error } = await supabase.from("establishments").update({
-      pix_key: key.trim() || null, pix_key_type: key.trim() ? kind : null,
-      pix_receiver_name: name.trim() || null, pix_receiver_city: city.trim() || null,
-      accepted_payment_methods: methods,
-    }).eq("id", establishmentId);
-    setNotice(error ? "Não foi possível salvar a configuração." : "Configuração salva.");
+    if (completePix) {
+      const { error: pixError } = await supabase.from("establishment_payment_settings").upsert({
+        establishment_id: establishmentId,
+        pix_key: key.trim(),
+        pix_key_type: kind,
+        pix_receiver_name: name.trim(),
+        pix_receiver_city: city.trim(),
+      }, { onConflict: "establishment_id" });
+      if (pixError) { setNotice("Não foi possível salvar a configuração."); return; }
+      const { error: storeError } = await supabase.from("establishments").update({ accepted_payment_methods: methods }).eq("id", establishmentId);
+      setNotice(storeError ? "Não foi possível salvar a configuração." : "Configuração salva.");
+      return;
+    }
+    const { error: storeError } = await supabase.from("establishments").update({ accepted_payment_methods: methods }).eq("id", establishmentId);
+    if (storeError) { setNotice("Não foi possível salvar a configuração."); return; }
+    const { error: deleteError } = await supabase.from("establishment_payment_settings").delete().eq("establishment_id", establishmentId);
+    setNotice(deleteError ? "Não foi possível salvar a configuração." : "Configuração salva.");
   };
   return <form onSubmit={save} className="fp-card space-y-4 p-5">
     <h3 className="text-xl font-bold">Configuração de pagamentos</h3>

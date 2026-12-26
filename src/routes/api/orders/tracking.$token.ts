@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/orders/tracking/$token")({
           const { supabaseAdmin } = await import("../../../integrations/supabase/client.server");
           const { data, error } = await supabaseAdmin
             .from("orders")
-            .select("*, customers(name), order_items(name_snapshot, unit_price_cents, quantity, options), establishments(name, phone, pix_key, pix_receiver_name, pix_receiver_city)")
+            .select("*, customers(name), order_items(name_snapshot, unit_price_cents, quantity, options), establishments(name, phone)")
             .eq("tracking_token", params.token)
             .maybeSingle();
           if (error) throw error;
@@ -24,9 +24,17 @@ export const Route = createFileRoute("/api/orders/tracking/$token")({
           const tableNumber = tableNumberFromOrder(data);
           let pix: { payload: string; qrDataUrl: string } | null = null;
           if (data.payment_method === "pix_prepaid" && data.payment_status === "pending" && store) {
-            const { createPixQr } = await import("../../../lib/pix-qr.server");
-            pix = await createPixQr({ key: store.pix_key ?? "", receiverName: store.pix_receiver_name ?? "",
-              receiverCity: store.pix_receiver_city ?? "", amountCents: data.total_cents, txid: data.code });
+            const { data: pixSettings, error: pixError } = await supabaseAdmin
+              .from("establishment_payment_settings")
+              .select("pix_key, pix_receiver_name, pix_receiver_city")
+              .eq("establishment_id", data.establishment_id)
+              .maybeSingle();
+            if (pixError) throw pixError;
+            if (pixSettings) {
+              const { createPixQr } = await import("../../../lib/pix-qr.server");
+              pix = await createPixQr({ key: pixSettings.pix_key, receiverName: pixSettings.pix_receiver_name,
+                receiverCity: pixSettings.pix_receiver_city, amountCents: data.total_cents, txid: data.code });
+            }
           }
           const digits = (store?.phone ?? "").replace(/\D/g, "");
           const whatsappNumber = digits.length === 10 || digits.length === 11 ? "55" + digits :

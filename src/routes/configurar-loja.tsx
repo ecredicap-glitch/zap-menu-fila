@@ -79,8 +79,12 @@ function StoreSetupPage() {
           p_phone: phone.trim(),
           p_address: address.trim(),
           p_category_name: category.trim(),
-          p_item_name: itemName.trim() || null,
-          p_item_price_cents: itemName.trim() ? Math.round(Number(itemPrice) * 100) : null,
+          ...(itemName.trim()
+            ? {
+                p_item_name: itemName.trim(),
+                p_item_price_cents: Math.round(Number(itemPrice) * 100),
+              }
+            : {}),
           p_item_preparation_minutes: 20,
         },
       );
