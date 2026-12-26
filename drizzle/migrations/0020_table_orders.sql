@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION public.create_table_order(
   p_items jsonb,
   p_table_number integer,
   p_idempotency_key text DEFAULT NULL,
-  p_payment_method public.payment_method DEFAULT 'pay_on_pickup',
+  p_payment_method text DEFAULT 'pay_on_pickup',
   p_change_for_cents integer DEFAULT NULL,
   p_notes text DEFAULT NULL
 )
@@ -83,7 +83,7 @@ REVOKE ALL ON FUNCTION public.create_table_order(
   jsonb,
   integer,
   text,
-  public.payment_method,
+  text,
   integer,
   text
 ) FROM PUBLIC, anon, authenticated;
@@ -95,7 +95,7 @@ GRANT EXECUTE ON FUNCTION public.create_table_order(
   jsonb,
   integer,
   text,
-  public.payment_method,
+  text,
   integer,
   text
 ) TO service_role;
