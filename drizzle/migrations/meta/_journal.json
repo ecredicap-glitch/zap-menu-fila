@@ -59,34 +59,6 @@
       "breakpoints": true
     },
     {
-      "idx": 8,
-      "version": "7",
-      "when": 1796414134525,
-      "tag": "0008_seed_demo_establishments",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1796414148618,
-      "tag": "0009_seed_demo_pizzas",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1796414170091,
-      "tag": "0010_seed_demo_snacks",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1796414181063,
-      "tag": "0011_seed_demo_order",
-      "breakpoints": true
-    },
-    {
       "idx": 12,
       "version": "7",
       "when": 1796414201780,

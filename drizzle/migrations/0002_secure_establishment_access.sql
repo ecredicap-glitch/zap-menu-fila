@@ -43,7 +43,7 @@ BEGIN
   INSERT INTO public.profiles (id) VALUES (auth.uid()) ON CONFLICT (id) DO NOTHING;
   base_slug := trim(BOTH '-' FROM regexp_replace(lower(_name), '[^a-z0-9]+', '-', 'g'));
   IF base_slug = '' THEN base_slug := 'estabelecimento'; END IF;
-  INSERT INTO public.establishments (owner_id携程, name, slug, kind)
+  INSERT INTO public.establishments (owner_id, name, slug, kind)
   VALUES (auth.uid(), trim(_name), base_slug || '-' || substr(gen_random_uuid()::text, 1, 6), _kind)
   RETURNING id INTO new_id;
   INSERT INTO public.establishment_members (establishment_id, user_id) VALUES (new_id, auth.uid());
