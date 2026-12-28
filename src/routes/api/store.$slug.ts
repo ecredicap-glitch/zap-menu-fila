@@ -5,8 +5,10 @@ export const Route = createFileRoute("/api/store/$slug")({
     handlers: {
       GET: async ({ params }) => {
         try {
-          const { supabaseAdmin } = await import("../../integrations/supabase/client.server");
-          const { data: store, error: storeError } = await supabaseAdmin
+          const { createPublicServerClient } =
+            await import("../../integrations/supabase/public.server");
+          const supabasePublic = createPublicServerClient();
+          const { data: store, error: storeError } = await supabasePublic
             .from("establishments")
             .select(
               "id, name, slug, description, phone, address, opening_hours, accepted_payment_methods",
@@ -23,13 +25,13 @@ export const Route = createFileRoute("/api/store/$slug")({
             { data: items, error: itemsError },
             { data: options, error: optionsError },
           ] = await Promise.all([
-            supabaseAdmin
+            supabasePublic
               .from("categories")
               .select("id, name, sort_order")
               .eq("establishment_id", store.id)
               .eq("is_active", true)
               .order("sort_order"),
-            supabaseAdmin
+            supabasePublic
               .from("menu_items")
               .select(
                 "id, category_id, name, description, price_cents, preparation_minutes, is_active, is_featured, image_url, sort_order",
@@ -37,7 +39,7 @@ export const Route = createFileRoute("/api/store/$slug")({
               .eq("establishment_id", store.id)
               .eq("is_active", true)
               .order("sort_order"),
-            supabaseAdmin
+            supabasePublic
               .from("item_options")
               .select("id, menu_item_id, name, price_cents")
               .eq("establishment_id", store.id)

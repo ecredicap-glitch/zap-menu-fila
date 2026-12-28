@@ -6,6 +6,7 @@ import {
   paymentMethods,
   type PaymentMethod,
 } from "../lib/payment-methods";
+import { normalizePixKey } from "../lib/pix-key";
 
 export function PaymentSettings({ establishmentId }: { establishmentId: string }) {
   const [key, setKey] = useState("");
@@ -57,10 +58,15 @@ export function PaymentSettings({ establishmentId }: { establishmentId: string }
       return;
     }
     if (completePix) {
+      const normalized = normalizePixKey(kind, key);
+      if (!normalized.ok) {
+        setNotice(normalized.error);
+        return;
+      }
       const { error: pixError } = await supabase.from("establishment_payment_settings").upsert(
         {
           establishment_id: establishmentId,
-          pix_key: key.trim(),
+          pix_key: normalized.key,
           pix_key_type: kind,
           pix_receiver_name: name.trim(),
           pix_receiver_city: city.trim(),
