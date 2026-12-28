@@ -35,3 +35,35 @@ export function buildPixPayload(input: PixPayloadInput): string {
     tlv("59", name) + tlv("60", city) + tlv("62", tlv("05", txid)) + "6304";
   return payload + crc16Ccitt(payload);
 }
+
+export type PixKeyType = "cpf" | "cnpj" | "email" | "phone" | "random";
+
+export function validateAndNormalizePixKey(type: string, rawKey: string): string {
+  const trimmed = rawKey.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  switch (type) {
+    case "cpf":
+      if (digits.length !== 11) throw new Error("Chave Pix CPF deve conter exatamente 11 dígitos.");
+      return digits;
+    case "cnpj":
+      if (digits.length !== 14) throw new Error("Chave Pix CNPJ deve conter exatamente 14 dígitos.");
+      return digits;
+    case "phone": {
+      const local = digits.startsWith("55") && (digits.length === 12 || digits.length === 13) ? digits.slice(2) : digits;
+      if (local.length !== 10 && local.length !== 11) {
+        throw new Error("Chave Pix telefone deve conter DDD e número válidos.");
+      }
+      return `+55${local}`;
+    }
+    case "email":
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) throw new Error("Chave Pix e-mail inválida.");
+      return trimmed;
+    case "random":
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
+        throw new Error("Chave Pix aleatória deve estar no formato UUID (36 caracteres).");
+      }
+      return trimmed;
+    default:
+      throw new Error("Tipo de chave Pix inválido.");
+  }
+}

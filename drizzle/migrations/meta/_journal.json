@@ -113,6 +113,41 @@
       "when": 1797542364415,
       "tag": "0015_store_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0016_conversation_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797600001000,
+      "tag": "0017_integration_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797600002000,
+      "tag": "0018_payments_and_order_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797600003000,
+      "tag": "0019_private_pix_and_payment_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797600004000,
+      "tag": "0020_table_orders",
+      "breakpoints": true
     }
   ]
 }

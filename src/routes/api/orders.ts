@@ -18,11 +18,25 @@ interface OrderRequest {
   requestId?: string;
 }
 
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(key: string, limit = 10, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const entry = rateLimitBuckets.get(key);
+  if (!entry || now >= entry.resetAt) {
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= limit) return false;
+  entry.count += 1;
+  return true;
+}
+
 const requestSchema = z.object({
   slug: z.string().optional(), customerName: z.string().optional(), customerPhone: z.string().optional(),
   fulfillment: z.enum(["pickup", "delivery", "dine_in"]).optional(), tableNumber: z.string().optional(),
   address: z.string().optional(), paymentMethod: z.string().optional(), changeForCents: z.number().nullable().optional(),
-  notes: z.string().optional(), requestId: z.string().optional(),
+  notes: z.string().optional(), requestId: z.string().optional(), turnstileToken: z.string().optional(),
   items: z.array(z.object({ menuItemId: z.string().optional(), quantity: z.number().optional(),
     selectedOptions: z.array(z.string()).optional(), notes: z.string().optional() })).optional(),
 });
@@ -32,11 +46,36 @@ export const Route = createFileRoute("/api/orders")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const size = Number(request.headers.get("content-length") ?? 0);
-          if (size > 32_000) return Response.json({ error: "Pedido muito grande." }, { status: 413 });
-          const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+          const rawBody = await request.text();
+          if (new TextEncoder().encode(rawBody).length > 32_000) {
+            return Response.json({ error: "Pedido muito grande." }, { status: 413 });
+          }
+          let jsonBody: unknown = null;
+          try { jsonBody = JSON.parse(rawBody); } catch { jsonBody = null; }
+          const parsed = requestSchema.safeParse(jsonBody);
           if (!parsed.success) return Response.json({ error: "Pedido inválido." }, { status: 400 });
           const body = parsed.data;
+          const clientIp = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+          if (!checkRateLimit(`${clientIp}:${body.slug ?? "unknown"}`)) {
+            return Response.json({ error: "Muitas tentativas. Aguarde um minuto e tente novamente." }, { status: 429 });
+          }
+          const turnstileSecret = process.env["TURNSTILE_SECRET_KEY"];
+          if (!turnstileSecret) {
+            console.warn("TURNSTILE_SECRET_KEY not configured; skipping Turnstile verification");
+          } else {
+            if (!body.turnstileToken) {
+              return Response.json({ error: "Verificação de segurança obrigatória." }, { status: 400 });
+            }
+            const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+              method: "POST",
+              headers: { "Content-Type": "application/x-www-form-urlencoded" },
+              body: new URLSearchParams({ secret: turnstileSecret, response: body.turnstileToken, remoteip: clientIp }),
+            });
+            const verifyData = (await verifyRes.json().catch(() => null)) as { success?: boolean } | null;
+            if (!verifyData?.success) {
+              return Response.json({ error: "Falha na verificação de segurança." }, { status: 403 });
+            }
+          }
           let fulfillment;
           try { fulfillment = validateOrderFulfillment(body.fulfillment, body.tableNumber); }
           catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Mesa inválida." }, { status: 400 }); }

@@ -147,6 +147,12 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
             eventId = insertedEvent.id;
           }
 
+          if (remoteJid.endsWith("@lid")) {
+            console.warn("Ignoring unsupported WhatsApp @lid contact", { eventId, instance });
+            await admin.from("whatsapp_webhook_events").update({ processed_at: new Date().toISOString() }).eq("id", eventId);
+            return Response.json({ ok: true, ignored: "lid_unsupported" });
+          }
+
           const phoneDigits = (remoteJid.split("@")[0] ?? "").replace(/\D/g, "");
           if (phoneDigits.length < 10 || phoneDigits.length > 15) throw new Error("WhatsApp contact does not contain a valid phone number");
           const phone = `+${phoneDigits}`;
@@ -260,10 +266,11 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
             const orderCode = text.toUpperCase().match(/\bFP-[A-Z0-9]{6}\b/)?.[0];
             if (orderCode) {
               const { data: found, error: lookupError } = await db.from("orders")
-                .select("id, code, status, estimated_wait_max, conversation_id")
+                .select("id, code, status, estimated_wait_max, conversation_id, customers(phone)")
                 .eq("establishment_id", integration.establishment_id).eq("code", orderCode).maybeSingle();
               if (lookupError) throw lookupError;
-              if (found) {
+              const orderCustomer = Array.isArray(found?.customers) ? found?.customers[0] : found?.customers;
+              if (found && orderCustomer?.phone === phone) {
                 const labels: Record<string, string> = {
                   received: "recebido", confirmed: "confirmado", preparing: "em preparo",
                   ready: "pronto", out_for_delivery: "saiu para entrega", completed: "concluído", cancelled: "cancelado",

@@ -95,5 +95,10 @@ Pagamento online não está integrado. No piloto, combine pagamento na entrega/r
 
 ### WhatsApp no piloto
 
-A variável WHATSAPP_AI_ENABLED mantém a IA desligada por padrão. Somente o valor true habilita pedidos pela IA. No piloto, o cliente recebe o link do cardápio da loja ou um encaminhamento para a equipe. Códigos de pedidos consultam apenas a loja da conversa. PUBLIC_APP_URL define o endereço público usado nos links. Rascunhos de pedidos da IA expiram após 30 minutos.
+A variável `WHATSAPP_AI_ENABLED` mantém a IA desligada por padrão. Somente o valor `true` habilita pedidos pela IA. No piloto, o cliente recebe o link do cardápio da loja ou um encaminhamento para a equipe. Códigos de pedidos consultam apenas a loja da conversa. `PUBLIC_APP_URL` é **OBRIGATÓRIA** e define o endereço público usado nos links. Rascunhos de pedidos da IA expiram após 30 minutos.
+
+### Variáveis necessárias para o piloto
+
+- **Obrigatórias:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PUBLIC_APP_URL`, `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_WEBHOOK_SECRET`.
+- **Opcionais / condicionais:** `WHATSAPP_AI_ENABLED` (default `false`), `AI_API_KEY` (obrigatória se `WHATSAPP_AI_ENABLED=true`), `AI_API_URL`, `AI_MODEL`, `TURNSTILE_SECRET_KEY`.
 
