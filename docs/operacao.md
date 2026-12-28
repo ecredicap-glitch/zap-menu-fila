@@ -95,4 +95,20 @@ Pagamento online não está integrado. No piloto, combine pagamento na entrega/r
 
 ### WhatsApp no piloto
 
-A variável WHATSAPP_AI_ENABLED mantém a IA desligada por padrão. Somente o valor true habilita pedidos pela IA. No piloto, o cliente recebe o link do cardápio da loja ou um encaminhamento para a equipe. Códigos de pedidos consultam apenas a loja da conversa. PUBLIC_APP_URL define o endereço público usado nos links. Rascunhos de pedidos da IA expiram após 30 minutos.
+A variável `WHATSAPP_AI_ENABLED` mantém a IA desligada por padrão. Somente o valor `true` habilita pedidos pela IA. No piloto, o cliente recebe o link do cardápio da loja ou um encaminhamento para a equipe. Códigos de pedidos consultam apenas a loja da conversa. `PUBLIC_APP_URL` é **OBRIGATÓRIA** (sem ela o webhook falha na primeira resposta ao cliente) e define o endereço público usado nos links. Rascunhos de pedidos da IA expiram após 30 minutos.
+
+### Variáveis do piloto
+
+As variáveis com prefixo `VITE_` entram no momento do build; as demais são configuradas como segredos/variáveis de runtime do Worker:
+
+- **Obrigatórias:** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `EVOLUTION_WEBHOOK_SECRET`, `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `PUBLIC_APP_URL`.
+- **Opcionais:** `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY`.
+- **Somente se a IA for ligada:** `WHATSAPP_AI_ENABLED`, `AI_API_KEY`, `AI_API_URL`, `AI_MODEL`.
+
+### Limite de requisições (Cloudflare)
+
+Não use limite em memória no Worker (ele não é compartilhado entre instâncias da Cloudflare). No painel da Cloudflare (Security → WAF → Rate limiting rules):
+
+1. Crie uma regra para `POST /api/orders` (por exemplo, 10 requisições por minuto por IP).
+2. Crie regras para as rotas `GET /api/store/*` e `GET /api/orders/tracking/*` conforme o tráfego esperado.
+3. A quantidade de regras disponíveis depende do plano contratado na Cloudflare.
