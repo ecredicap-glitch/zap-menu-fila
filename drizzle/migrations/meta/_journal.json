@@ -120,6 +120,13 @@
       "when": 1797560364415,
       "tag": "0020_table_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797563964415,
+      "tag": "0021_privilege_hardening",
+      "breakpoints": true
     }
   ]
 }
