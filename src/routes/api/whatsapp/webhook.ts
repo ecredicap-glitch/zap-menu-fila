@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { samePhone } from "../../../lib/phone";
 import { isHumanActive, isHumanRequest } from "../../../lib/conversation-routing";
 
 interface EvolutionWebhookPayload {
@@ -135,6 +136,10 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
           const messageId = payload.data?.key?.id ?? "";
           if (/@(g\.us|newsletter|broadcast)$/i.test(remoteJid))
             return Response.json({ ok: true, ignored: "non_private" });
+          if (/@lid$/i.test(remoteJid)) {
+            console.warn("Ignoring unsupported WhatsApp @lid contact", { instance });
+            return Response.json({ ok: true, ignored: "lid_unsupported" });
+          }
           const mediaType = payload.data?.message?.audioMessage
             ? "audio"
             : payload.data?.message?.imageMessage
@@ -430,12 +435,15 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
             if (orderCode) {
               const { data: found, error: lookupError } = await db
                 .from("orders")
-                .select("id, code, status, estimated_wait_max, conversation_id")
+                .select("id, code, status, estimated_wait_max, conversation_id, customers(phone)")
                 .eq("establishment_id", integration.establishment_id)
                 .eq("code", orderCode)
                 .maybeSingle();
               if (lookupError) throw lookupError;
-              if (found) {
+              const orderCustomer = Array.isArray(found?.customers)
+                ? found?.customers[0]
+                : found?.customers;
+              if (found && samePhone(orderCustomer?.phone, phone)) {
                 const labels: Record<string, string> = {
                   received: "recebido",
                   confirmed: "confirmado",
