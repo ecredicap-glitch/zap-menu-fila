@@ -4,7 +4,7 @@ Plataforma independente para cardápio digital, pedidos, acompanhamento e atendi
 
 ## Desenvolvimento local
 
-Requisitos: Node.js 22 ou mais recente e npm.
+Requisitos: Node.js 22 ou mais recente e `npm` (o projeto utiliza apenas `npm`, sem `bun`).
 
 ```sh
 npm install
@@ -15,13 +15,15 @@ Configure as variáveis do servidor conforme [`docs/operacao.md`](docs/operacao.
 
 ## Banco de dados
 
-As migrations revisadas estão em `drizzle/migrations`. Configure `SUPABASE_DB_URL` com a connection string de migração do banco de destino e execute:
+As migrations revisadas estão em `drizzle/migrations` e os seeds de demonstração ficam separados em `drizzle/seeds`.
+
+O banco de produção utiliza as migrations aplicadas pelo histórico do Supabase (`supabase_migrations.schema_migrations`). **Não execute `npm run db:migrate` contra o banco de produção**, pois o histórico do Drizzle (`drizzle.__drizzle_migrations`) não é usado lá.
+
+Para bancos locais/de teste com Drizzle, configure `SUPABASE_DB_URL` e execute:
 
 ```sh
 npm run db:migrate
 ```
-
-Não rode migrations de desenvolvimento diretamente na base de produção sem backup e revisão.
 
 ## Publicação no Cloudflare Workers
 

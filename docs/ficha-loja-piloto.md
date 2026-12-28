@@ -19,8 +19,8 @@ Preencha com os dados reais fornecidos pela loja antes do cadastro. Esta ficha n
 Para cada categoria, registre os produtos e confirme os valores com a loja.
 
 | Categoria | Produto | Descrição | Preço | Tempo de preparo | Adicionais e preços |
-|---|---|---|---|---|---|
-| | | | | | |
+| --------- | ------- | --------- | ----- | ---------------- | ------------------- |
+|           |         |           |       |                  |                     |
 
 ## Preparação do atendimento
 

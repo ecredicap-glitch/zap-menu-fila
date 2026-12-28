@@ -27,11 +27,19 @@ import { TableQrGenerator } from "../components/table-qr-generator";
 import { tableNumberFromOrder } from "../lib/table-orders";
 
 export const Route = createFileRoute("/painel")({
-  head: () => ({ meta: [
-    { title: "Painel de operação — FilaPronta" }, { name: "description", content: "Gerencie pedidos, cozinha, mesas e pagamentos da sua loja." },
-    { property: "og:title", content: "Painel de operação — FilaPronta" }, { property: "og:description", content: "Pedidos e fila unificados para a sua equipe." },
-    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Painel de operação — FilaPronta" },
+      {
+        name: "description",
+        content: "Gerencie pedidos, cozinha, mesas e pagamentos da sua loja.",
+      },
+      { property: "og:title", content: "Painel de operação — FilaPronta" },
+      { property: "og:description", content: "Pedidos e fila unificados para a sua equipe." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: PainelPage,
 });
 
@@ -192,12 +200,18 @@ function PainelPage() {
           code: row.code,
           customerName: customer?.name ?? "Cliente",
           customerPhone: customer?.phone ?? "",
-          deliveryType:
-            tableNumber ? ("mesa" as const) : row.fulfillment === "delivery" ? ("entrega" as const) : ("retirada" as const),
+          deliveryType: tableNumber
+            ? ("mesa" as const)
+            : row.fulfillment === "delivery"
+              ? ("entrega" as const)
+              : ("retirada" as const),
           tableNumber,
           ...(row.delivery_address !== null ? { address: row.delivery_address } : {}),
           status: statuses[row.status] ?? ("recebido" as const),
-          paymentMethod: row.payment_method, paymentStatus: row.payment_status, changeForCents: row.change_for_cents, notes: row.notes,
+          paymentMethod: row.payment_method,
+          paymentStatus: row.payment_status,
+          changeForCents: row.change_for_cents,
+          notes: row.notes,
           items: (row.order_items ?? []).map((item) => ({
             menuItemId: item.name_snapshot,
             name: item.name_snapshot,
@@ -339,19 +353,43 @@ function PainelPage() {
     setNewItemPrice("");
   };
 
-  const [tab, setTab] = useState<"cozinha" | "cardapio" | "whatsapp" | "caixa" | "pagamentos" | "mesas">("cozinha");
+  const [tab, setTab] = useState<
+    "cozinha" | "cardapio" | "whatsapp" | "caixa" | "pagamentos" | "mesas"
+  >("cozinha");
   const markPayment = async (order: Order, paid: boolean) => {
-    if (!window.confirm(paid ? "Conferi no app do banco?" : "Desfazer a marcação de pagamento?")) return;
-    const client = supabase as unknown as { rpc: (name: string, args: object) => Promise<{ error: unknown }> };
+    if (!window.confirm(paid ? "Conferi no app do banco?" : "Desfazer a marcação de pagamento?"))
+      return;
+    const client = supabase as unknown as {
+      rpc: (name: string, args: object) => Promise<{ error: unknown }>;
+    };
     const { error } = await client.rpc("mark_order_paid", {
-      p_order_id: order.id, p_paid: paid, p_method: order.paymentMethod ?? null, p_note: null,
+      p_order_id: order.id,
+      p_paid: paid,
+      p_method: order.paymentMethod ?? null,
+      p_note: null,
     });
-    if (error) { setOperationError("Não foi possível atualizar o pagamento."); return; }
+    if (error) {
+      setOperationError("Não foi possível atualizar o pagamento.");
+      return;
+    }
     setOperationError("");
-    setPersistedOrders((current) => current?.map((entry) => entry.id === order.id
-      ? { ...entry, paymentStatus: paid ? "paid" : "pending" } : entry) ?? current);
+    setPersistedOrders(
+      (current) =>
+        current?.map((entry) =>
+          entry.id === order.id ? { ...entry, paymentStatus: paid ? "paid" : "pending" } : entry,
+        ) ?? current,
+    );
   };
-  const estimate = calculateQueueEstimate(displayOrders.map((order) => ({ id: order.id, status: order.status, prepMinutes: order.prepMinutes, createdAt: order.createdAt })), 20, 2);
+  const estimate = calculateQueueEstimate(
+    displayOrders.map((order) => ({
+      id: order.id,
+      status: order.status,
+      prepMinutes: order.prepMinutes,
+      createdAt: order.createdAt,
+    })),
+    20,
+    2,
+  );
 
   if (authFailure) {
     return (
@@ -547,7 +585,11 @@ function PainelPage() {
                           </span>
                         </div>
                         <div className="mt-4 flex flex-wrap items-center gap-2">
-                          {order.tableNumber && <span className="rounded-md bg-luxury-success-layer px-3 py-1 text-xs font-bold text-luxury-success-strong">Mesa {order.tableNumber} · No local</span>}
+                          {order.tableNumber && (
+                            <span className="rounded-md bg-luxury-success-layer px-3 py-1 text-xs font-bold text-luxury-success-strong">
+                              Mesa {order.tableNumber} · No local
+                            </span>
+                          )}
                           <span className="rounded-md bg-luxury-accent-subtle px-2.5 py-1 text-[10px] font-extrabold text-luxury-accent">
                             {ORDER_STATUS_LABEL[order.status]}
                           </span>
@@ -559,7 +601,11 @@ function PainelPage() {
                           {order.items.map((item, idx) => (
                             <li key={idx}>
                               <strong>{item.quantity}×</strong> {item.name}
-                              {item.notes && <p className="font-bold text-luxury-support-warning">Obs. {item.notes}</p>}
+                              {item.notes && (
+                                <p className="font-bold text-luxury-support-warning">
+                                  Obs. {item.notes}
+                                </p>
+                              )}
                               {item.selectedOptions.length > 0 && (
                                 <span className="text-luxury-text-body">
                                   {" "}
@@ -570,22 +616,49 @@ function PainelPage() {
                           ))}
                         </ul>
                         <div className="mt-3 space-y-1 text-xs">
-                          {order.paymentMethod && <p>Pagamento: {isPaymentMethod(order.paymentMethod) ? paymentLabels[order.paymentMethod] : order.paymentMethod}</p>}
-                          {order.changeForCents != null && <p>Troco para R$ {(order.changeForCents / 100).toFixed(2)}</p>}
-                          {order.notes && <p className="font-bold text-luxury-support-warning">Observação: {order.notes}</p>}
-                          {order.paymentMethod === "pix_prepaid" && order.paymentStatus === "pending" &&
-                            <p className="font-bold text-luxury-support-warning">Aguardando pagamento · confirme o Pix antes de avançar.</p>}
-                          {order.paymentMethod && <button type="button" className="fp-button-secondary mt-2"
-                            onClick={() => void markPayment(order, order.paymentStatus !== "paid")}>
-                            {order.paymentStatus === "paid" ? "Desfazer" : "Marcar como pago"}
-                          </button>}
+                          {order.paymentMethod && (
+                            <p>
+                              Pagamento:{" "}
+                              {isPaymentMethod(order.paymentMethod)
+                                ? paymentLabels[order.paymentMethod]
+                                : order.paymentMethod}
+                            </p>
+                          )}
+                          {order.changeForCents != null && (
+                            <p>Troco para R$ {(order.changeForCents / 100).toFixed(2)}</p>
+                          )}
+                          {order.notes && (
+                            <p className="font-bold text-luxury-support-warning">
+                              Observação: {order.notes}
+                            </p>
+                          )}
+                          {order.paymentMethod === "pix_prepaid" &&
+                            order.paymentStatus === "pending" && (
+                              <p className="font-bold text-luxury-support-warning">
+                                Aguardando pagamento · confirme o Pix antes de avançar.
+                              </p>
+                            )}
+                          {order.paymentMethod && (
+                            <button
+                              type="button"
+                              className="fp-button-secondary mt-2"
+                              onClick={() =>
+                                void markPayment(order, order.paymentStatus !== "paid")
+                              }
+                            >
+                              {order.paymentStatus === "paid" ? "Desfazer" : "Marcar como pago"}
+                            </button>
+                          )}
                         </div>
                         <div className="mt-4 flex items-center justify-between border-t border-luxury-border-subtle pt-4">
                           <span className="text-sm font-black">R$ {order.total.toFixed(2)}</span>
                           {nextStatus ? (
                             <button
                               type="button"
-                              disabled={order.paymentMethod === "pix_prepaid" && order.paymentStatus === "pending"}
+                              disabled={
+                                order.paymentMethod === "pix_prepaid" &&
+                                order.paymentStatus === "pending"
+                              }
                               onClick={async () => {
                                 if (!persistedOrders) return;
                                 const currentDbStatus = persistedDbStatuses[order.id];

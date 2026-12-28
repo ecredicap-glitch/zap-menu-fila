@@ -251,7 +251,9 @@
     font-size: 0.82rem;
     font-weight: 900;
     letter-spacing: -0.06em;
-    box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.08), 0 4px 18px rgba(0, 0, 0, 0.32);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 230, 0.08),
+      0 4px 18px rgba(0, 0, 0, 0.32);
   }
 
   .fp-brand-name {
@@ -266,20 +268,28 @@
     border: 0;
     border-radius: 16px;
     background: var(--bg-card);
-    box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.08), 0 4px 24px rgba(0, 0, 0, 0.45);
-    transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) ease;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 230, 0.08),
+      0 4px 24px rgba(0, 0, 0, 0.45);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) ease;
   }
 
   .fp-card:hover {
     transform: translateY(-2px);
-    box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.1), 0 12px 40px rgba(0, 0, 0, 0.55);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 230, 0.1),
+      0 12px 40px rgba(0, 0, 0, 0.55);
   }
 
   .fp-card-soft {
     border: 0;
     border-radius: 16px;
     background: var(--bg-surface);
-    box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.06), 0 4px 24px rgba(0, 0, 0, 0.34);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 230, 0.06),
+      0 4px 24px rgba(0, 0, 0, 0.34);
   }
 
   .fp-kicker {
@@ -312,15 +322,24 @@
     color: var(--text-primary);
     font-size: 0.82rem;
     font-weight: 850;
-    box-shadow: 0 0 8px rgba(66, 184, 114, 0.48), 0 0 20px rgba(66, 184, 114, 0.22), 0 0 40px rgba(66, 184, 114, 0.09);
+    box-shadow:
+      0 0 8px rgba(66, 184, 114, 0.48),
+      0 0 20px rgba(66, 184, 114, 0.22),
+      0 0 40px rgba(66, 184, 114, 0.09);
     animation: fp-button-pulse 2.8s ease-in-out infinite;
-    transition: box-shadow var(--dur-base) ease, border-color var(--dur-base) ease, transform var(--dur-fast) var(--ease-out);
+    transition:
+      box-shadow var(--dur-base) ease,
+      border-color var(--dur-base) ease,
+      transform var(--dur-fast) var(--ease-out);
   }
 
   .fp-button-primary:hover {
     transform: translateY(-1px);
     border-color: var(--accent-bright);
-    box-shadow: 0 0 10px rgba(66, 184, 114, 0.68), 0 0 28px rgba(66, 184, 114, 0.35), 0 0 55px rgba(66, 184, 114, 0.15);
+    box-shadow:
+      0 0 10px rgba(66, 184, 114, 0.68),
+      0 0 28px rgba(66, 184, 114, 0.35),
+      0 0 55px rgba(66, 184, 114, 0.15);
   }
 
   .fp-button-primary:focus-visible {
@@ -328,12 +347,30 @@
   }
 
   @keyframes fp-button-pulse {
-    0%, 100% { box-shadow: 0 0 8px rgba(66, 184, 114, 0.48), 0 0 20px rgba(66, 184, 114, 0.22), 0 0 40px rgba(66, 184, 114, 0.09); }
-    50% { box-shadow: 0 0 10px rgba(66, 184, 114, 0.62), 0 0 28px rgba(66, 184, 114, 0.3), 0 0 52px rgba(66, 184, 114, 0.14); }
+    0%,
+    100% {
+      box-shadow:
+        0 0 8px rgba(66, 184, 114, 0.48),
+        0 0 20px rgba(66, 184, 114, 0.22),
+        0 0 40px rgba(66, 184, 114, 0.09);
+    }
+    50% {
+      box-shadow:
+        0 0 10px rgba(66, 184, 114, 0.62),
+        0 0 28px rgba(66, 184, 114, 0.3),
+        0 0 52px rgba(66, 184, 114, 0.14);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   .fp-button-secondary {
@@ -348,7 +385,9 @@
     color: var(--text-primary);
     font-size: 0.82rem;
     font-weight: 800;
-    transition: background 160ms ease, border-color 160ms ease;
+    transition:
+      background 160ms ease,
+      border-color 160ms ease;
   }
 
   .fp-button-secondary:hover {
@@ -364,7 +403,9 @@
     padding: 0.72rem 0.85rem;
     color: var(--foreground);
     font-size: 0.82rem;
-    transition: border-color 160ms ease, box-shadow 160ms ease;
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease;
   }
 
   .fp-input::placeholder {
@@ -382,7 +423,9 @@
     border-radius: 16px;
     background: var(--bg-card);
     padding: 1rem;
-    box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.08), 0 4px 24px rgba(0, 0, 0, 0.45);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 230, 0.08),
+      0 4px 24px rgba(0, 0, 0, 0.45);
   }
 
   .fp-theme-toggle {
@@ -398,7 +441,10 @@
     color: var(--text-body);
     font-size: 0.7rem;
     font-weight: 700;
-    transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease, background var(--dur-fast) ease;
+    transition:
+      border-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      background var(--dur-fast) ease;
   }
 
   .fp-theme-toggle:hover {
@@ -415,11 +461,15 @@
 
 :root[data-theme="light"] .fp-card,
 :root[data-theme="light"] .fp-stat {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 24px rgba(25, 47, 31, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 4px 24px rgba(25, 47, 31, 0.09);
 }
 
 :root[data-theme="light"] .fp-card:hover {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 40px rgba(25, 47, 31, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 40px rgba(25, 47, 31, 0.14);
 }
 
 .fp-hero {
@@ -449,12 +499,23 @@
   transform: translateX(-50%);
   pointer-events: none;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center bottom, rgba(66, 184, 114, 0.2) 0%, rgba(66, 184, 114, 0.08) 38%, transparent 72%);
+  background: radial-gradient(
+    ellipse at center bottom,
+    rgba(66, 184, 114, 0.2) 0%,
+    rgba(66, 184, 114, 0.08) 38%,
+    transparent 72%
+  );
   filter: blur(40px);
   animation: fp-orb-breathe 8s ease-in-out infinite alternate;
 }
 
 @keyframes fp-orb-breathe {
-  from { opacity: 0.78; transform: translateX(-50%) scale(1); }
-  to { opacity: 1; transform: translateX(-50%) scale(1.08); }
+  from {
+    opacity: 0.78;
+    transform: translateX(-50%) scale(1);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
 }
