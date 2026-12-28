@@ -41,9 +41,7 @@ describe("normalizePixKey", () => {
   });
 
   it("valida chave aleatória UUID", () => {
-    expect(
-      normalizePixKey("random", "123E4567-E12B-12D1-A456-426655440000"),
-    ).toEqual({
+    expect(normalizePixKey("random", "123E4567-E12B-12D1-A456-426655440000")).toEqual({
       ok: true,
       key: "123e4567-e12b-12d1-a456-426655440000",
     });

@@ -6,10 +6,7 @@ function normalizeBrDigits(raw: string | null | undefined): string {
   return digits;
 }
 
-export function samePhone(
-  a: string | null | undefined,
-  b: string | null | undefined,
-): boolean {
+export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
   const na = normalizeBrDigits(a);
   const nb = normalizeBrDigits(b);
   return na.length >= 10 && na === nb;

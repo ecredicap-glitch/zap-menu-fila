@@ -33,15 +33,12 @@ export async function verifyTurnstileToken(
   try {
     const body = new URLSearchParams({ secret, response: token });
     if (remoteIp) body.set("remoteip", remoteIp);
-    const res = await fetchFn(
-      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-        signal: AbortSignal.timeout(5_000),
-      },
-    );
+    const res = await fetchFn("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(5_000),
+    });
     const data = (await res.json().catch(() => null)) as { success?: boolean } | null;
     if (!res.ok || !data?.success) {
       return {

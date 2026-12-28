@@ -1,6 +1,4 @@
-export type PixKeyResult =
-  | { ok: true; key: string }
-  | { ok: false; error: string };
+export type PixKeyResult = { ok: true; key: string } | { ok: false; error: string };
 
 function isValidCpf(digits: string): boolean {
   if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
@@ -17,7 +15,7 @@ function isValidCnpj(digits: string): boolean {
   if (digits.length !== 14 || /^(\d)\1{13}$/.test(digits)) return false;
   const calc = (len: number, weights: number[]) => {
     let sum = 0;
-    for (let i = 0; i < len; i++) sum += Number(digits[i]) * weights[i];
+    for (let i = 0; i < len; i++) sum += Number(digits[i]) * (weights[i] ?? 0);
     const rem = sum % 11;
     return rem < 2 ? 0 : 11 - rem;
   };
@@ -66,11 +64,7 @@ export function normalizePixKey(type: string, value: string): PixKeyResult {
     }
 
     case "random":
-      if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          trimmed,
-        )
-      ) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
         return {
           ok: false,
           error: "Chave aleatória inválida. Deve ser um UUID com 36 caracteres.",
