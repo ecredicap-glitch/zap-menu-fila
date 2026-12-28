@@ -5,7 +5,8 @@ export function parseTableNumber(value: unknown): string | null {
 
 export function tableNumberFromOrder(order: unknown): string | null {
   return typeof order === "object" && order !== null && "table_number" in order
-    ? parseTableNumber(order.table_number) : null;
+    ? parseTableNumber(order.table_number)
+    : null;
 }
 
 export function validateOrderFulfillment(fulfillment: unknown, tableNumber: unknown) {
@@ -21,17 +22,29 @@ export function validateOrderFulfillment(fulfillment: unknown, tableNumber: unkn
     throw new Error("Mesa só pode ser informada para consumo no local.");
   }
   return { fulfillment: fulfillment ?? "delivery", tableNumber: null } as {
-    fulfillment: "pickup" | "delivery"; tableNumber: null;
+    fulfillment: "pickup" | "delivery";
+    tableNumber: null;
   };
 }
 
 export function buildTableLinks(baseUrl: string, storeSlug: string, totalTables: number) {
   const base = new URL(baseUrl.trim());
-  if ((base.protocol !== "https:" && !(base.protocol === "http:" && base.hostname === "localhost")) ||
-      base.username || base.password || base.search || base.hash || base.pathname !== "/") {
+  if (
+    (base.protocol !== "https:" && !(base.protocol === "http:" && base.hostname === "localhost")) ||
+    base.username ||
+    base.password ||
+    base.search ||
+    base.hash ||
+    base.pathname !== "/"
+  ) {
     throw new Error("Informe somente o endereço público do site, começando com https://.");
   }
-  if (!/^[a-z0-9-]{1,120}$/.test(storeSlug) || !Number.isInteger(totalTables) || totalTables < 1 || totalTables > 100) {
+  if (
+    !/^[a-z0-9-]{1,120}$/.test(storeSlug) ||
+    !Number.isInteger(totalTables) ||
+    totalTables < 1 ||
+    totalTables > 100
+  ) {
     throw new Error("Informe uma quantidade inteira de 1 a 100 mesas.");
   }
   return Array.from({ length: totalTables }, (_, index) => {

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  calculateQueueEstimate,
-  getNextOrderStatus,
-  QueueOrderInput,
-} from "../lib/queue";
+import { calculateQueueEstimate, getNextOrderStatus, QueueOrderInput } from "../lib/queue";
 
 describe("calculateQueueEstimate", () => {
   it("returns base prep time when queue is empty", () => {

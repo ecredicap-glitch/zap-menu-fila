@@ -1,6 +1,7 @@
 # Roadmap — FilaPronta
 
 ## Mesas e Pix — solicitação atual
+
 - [x] Revisar a proposta e registrar o plano de implementação seguro
 - [x] Preparar identificação da mesa no cardápio, painel e acompanhamento
 - [x] Adicionar geração local de QR Codes e impressão no painel

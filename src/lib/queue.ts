@@ -1,10 +1,5 @@
 export type OrderStatus =
-  | "recebido"
-  | "em_preparo"
-  | "pronto"
-  | "saiu_entrega"
-  | "entregue"
-  | "cancelado";
+  "recebido" | "em_preparo" | "pronto" | "saiu_entrega" | "entregue" | "cancelado";
 
 export interface QueueOrderInput {
   id: string;
@@ -20,10 +15,7 @@ export interface QueueEstimate {
   kitchenLoad: "baixa" | "media" | "alta";
 }
 
-const ACTIVE_QUEUE_STATUSES: ReadonlySet<OrderStatus> = new Set([
-  "recebido",
-  "em_preparo",
-]);
+const ACTIVE_QUEUE_STATUSES: ReadonlySet<OrderStatus> = new Set(["recebido", "em_preparo"]);
 
 /**
  * Calcula a posição na fila e o tempo estimado de espera (em minutos)
@@ -32,7 +24,7 @@ const ACTIVE_QUEUE_STATUSES: ReadonlySet<OrderStatus> = new Set([
 export function calculateQueueEstimate(
   orders: QueueOrderInput[],
   newOrderPrepMinutes = 20,
-  kitchenParallelCapacity = 2
+  kitchenParallelCapacity = 2,
 ): QueueEstimate {
   const safeCapacity = Math.max(1, kitchenParallelCapacity);
   const activeOrders = orders.filter((o) => ACTIVE_QUEUE_STATUSES.has(o.status));
@@ -40,7 +32,7 @@ export function calculateQueueEstimate(
 
   const totalPendingPrep = activeOrders.reduce(
     (sum, order) => sum + Math.max(5, order.prepMinutes),
-    0
+    0,
   );
 
   // Tempo médio até liberar um slot + tempo de preparo do novo pedido

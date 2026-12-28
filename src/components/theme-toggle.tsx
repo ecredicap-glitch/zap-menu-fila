@@ -44,7 +44,13 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 }
 
-export function ThemeToggle({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+export function ThemeToggle({
+  className = "",
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
   const context = useContext(ThemeContext);
   if (!context) return null;
   const { theme, toggleTheme } = context;
@@ -60,7 +66,9 @@ export function ThemeToggle({ className = "", compact = false }: { className?: s
       title={`Ativar tema ${nextTheme === "light" ? "claro" : "escuro"}`}
     >
       {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-      <span className={compact ? "sr-only" : undefined}>{theme === "dark" ? "Tema claro" : "Tema escuro"}</span>
+      <span className={compact ? "sr-only" : undefined}>
+        {theme === "dark" ? "Tema claro" : "Tema escuro"}
+      </span>
     </button>
   );
 }

@@ -14,17 +14,36 @@ interface OrderRequest {
   paymentMethod?: string;
   changeForCents?: number | null;
   notes?: string;
-  items?: Array<{ menuItemId?: string; quantity?: number; selectedOptions?: string[]; notes?: string }>;
+  items?: Array<{
+    menuItemId?: string;
+    quantity?: number;
+    selectedOptions?: string[];
+    notes?: string;
+  }>;
   requestId?: string;
 }
 
 const requestSchema = z.object({
-  slug: z.string().optional(), customerName: z.string().optional(), customerPhone: z.string().optional(),
-  fulfillment: z.enum(["pickup", "delivery", "dine_in"]).optional(), tableNumber: z.string().optional(),
-  address: z.string().optional(), paymentMethod: z.string().optional(), changeForCents: z.number().nullable().optional(),
-  notes: z.string().optional(), requestId: z.string().optional(),
-  items: z.array(z.object({ menuItemId: z.string().optional(), quantity: z.number().optional(),
-    selectedOptions: z.array(z.string()).optional(), notes: z.string().optional() })).optional(),
+  slug: z.string().optional(),
+  customerName: z.string().optional(),
+  customerPhone: z.string().optional(),
+  fulfillment: z.enum(["pickup", "delivery", "dine_in"]).optional(),
+  tableNumber: z.string().optional(),
+  address: z.string().optional(),
+  paymentMethod: z.string().optional(),
+  changeForCents: z.number().nullable().optional(),
+  notes: z.string().optional(),
+  requestId: z.string().optional(),
+  items: z
+    .array(
+      z.object({
+        menuItemId: z.string().optional(),
+        quantity: z.number().optional(),
+        selectedOptions: z.array(z.string()).optional(),
+        notes: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 
 export const Route = createFileRoute("/api/orders")({
@@ -33,35 +52,73 @@ export const Route = createFileRoute("/api/orders")({
       POST: async ({ request }) => {
         try {
           const size = Number(request.headers.get("content-length") ?? 0);
-          if (size > 32_000) return Response.json({ error: "Pedido muito grande." }, { status: 413 });
+          if (size > 32_000)
+            return Response.json({ error: "Pedido muito grande." }, { status: 413 });
           const parsed = requestSchema.safeParse(await request.json().catch(() => null));
           if (!parsed.success) return Response.json({ error: "Pedido inválido." }, { status: 400 });
           const body = parsed.data;
           let fulfillment;
-          try { fulfillment = validateOrderFulfillment(body.fulfillment, body.tableNumber); }
-          catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Mesa inválida." }, { status: 400 }); }
-          if (!body.slug || !body.customerName || !body.customerPhone || !Array.isArray(body.items) || !body.requestId) {
+          try {
+            fulfillment = validateOrderFulfillment(body.fulfillment, body.tableNumber);
+          } catch (error) {
+            return Response.json(
+              { error: error instanceof Error ? error.message : "Mesa inválida." },
+              { status: 400 },
+            );
+          }
+          if (
+            !body.slug ||
+            !body.customerName ||
+            !body.customerPhone ||
+            !Array.isArray(body.items) ||
+            !body.requestId
+          ) {
             return Response.json({ error: "Preencha os dados do pedido." }, { status: 400 });
           }
-          if (!/^[a-z0-9-]{1,120}$/.test(body.slug) || body.items.length < 1 || body.items.length > 30 || !/^[0-9a-f-]{36}$/i.test(body.requestId)) {
+          if (
+            !/^[a-z0-9-]{1,120}$/.test(body.slug) ||
+            body.items.length < 1 ||
+            body.items.length > 30 ||
+            !/^[0-9a-f-]{36}$/i.test(body.requestId)
+          ) {
             return Response.json({ error: "Pedido inválido." }, { status: 400 });
           }
 
-          if (!isPaymentMethod(body.paymentMethod) || (body.notes?.length ?? 0) > 500 ||
-              body.items.some((item) => !item.menuItemId || !Number.isInteger(item.quantity) ||
-                (item.quantity ?? 0) < 1 || (item.quantity ?? 0) > 50 || (item.notes?.length ?? 0) > 200) ||
-              (body.changeForCents != null && (body.paymentMethod !== "cash" ||
-                !Number.isSafeInteger(body.changeForCents) || body.changeForCents <= 0))) {
-            return Response.json({ error: "Confira o pagamento e as observações." }, { status: 400 });
+          if (
+            !isPaymentMethod(body.paymentMethod) ||
+            (body.notes?.length ?? 0) > 500 ||
+            body.items.some(
+              (item) =>
+                !item.menuItemId ||
+                !Number.isInteger(item.quantity) ||
+                (item.quantity ?? 0) < 1 ||
+                (item.quantity ?? 0) > 50 ||
+                (item.notes?.length ?? 0) > 200,
+            ) ||
+            (body.changeForCents != null &&
+              (body.paymentMethod !== "cash" ||
+                !Number.isSafeInteger(body.changeForCents) ||
+                body.changeForCents <= 0))
+          ) {
+            return Response.json(
+              { error: "Confira o pagamento e as observações." },
+              { status: 400 },
+            );
           }
           const { supabaseAdmin } = await import("../../integrations/supabase/client.server");
-          const { data: store, error: storeError } = await supabaseAdmin.from("establishments")
+          const { data: store, error: storeError } = await supabaseAdmin
+            .from("establishments")
             .select("id, accepted_payment_methods")
-            .eq("slug", body.slug).eq("is_active", true).maybeSingle();
+            .eq("slug", body.slug)
+            .eq("is_active", true)
+            .maybeSingle();
           if (storeError) throw storeError;
           if (!store) return Response.json({ error: "Loja não encontrada." }, { status: 404 });
           if (!store.accepted_payment_methods.includes(body.paymentMethod)) {
-            return Response.json({ error: "Forma de pagamento indisponível nesta loja." }, { status: 400 });
+            return Response.json(
+              { error: "Forma de pagamento indisponível nesta loja." },
+              { status: 400 },
+            );
           }
           if (body.paymentMethod === "pix_prepaid") {
             const { data: pixSettings, error: pixError } = await supabaseAdmin
@@ -71,14 +128,25 @@ export const Route = createFileRoute("/api/orders")({
               .maybeSingle();
             if (pixError) throw pixError;
             try {
-              buildPixPayload({ key: pixSettings?.pix_key ?? "", receiverName: pixSettings?.pix_receiver_name ?? "",
-                receiverCity: pixSettings?.pix_receiver_city ?? "", amountCents: 1, txid: "validacao" });
+              buildPixPayload({
+                key: pixSettings?.pix_key ?? "",
+                receiverName: pixSettings?.pix_receiver_name ?? "",
+                receiverCity: pixSettings?.pix_receiver_city ?? "",
+                amountCents: 1,
+                txid: "validacao",
+              });
             } catch {
-              return Response.json({ error: "Pix agora não está configurado nesta loja." }, { status: 400 });
+              return Response.json(
+                { error: "Pix agora não está configurado nesta loja." },
+                { status: 400 },
+              );
             }
           }
           const rpcClient = supabaseAdmin as unknown as {
-            rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message: string } | null }>;
+            rpc: (
+              name: string,
+              args: Record<string, unknown>,
+            ) => Promise<{ data: unknown; error: { code?: string; message: string } | null }>;
           };
           const orderArgs = {
             p_slug: body.slug,
@@ -100,24 +168,50 @@ export const Route = createFileRoute("/api/orders")({
             p_conversation_id: null,
           };
           const tableArgs = {
-            p_slug: orderArgs.p_slug, p_customer_name: orderArgs.p_customer_name, p_customer_phone: orderArgs.p_customer_phone,
-            p_items: orderArgs.p_items, p_table_number: fulfillment.tableNumber,
-            p_idempotency_key: orderArgs.p_idempotency_key, p_payment_method: orderArgs.p_payment_method,
-            p_change_for_cents: orderArgs.p_change_for_cents, p_notes: orderArgs.p_notes,
+            p_slug: orderArgs.p_slug,
+            p_customer_name: orderArgs.p_customer_name,
+            p_customer_phone: orderArgs.p_customer_phone,
+            p_items: orderArgs.p_items,
+            p_table_number: fulfillment.tableNumber,
+            p_idempotency_key: orderArgs.p_idempotency_key,
+            p_payment_method: orderArgs.p_payment_method,
+            p_change_for_cents: orderArgs.p_change_for_cents,
+            p_notes: orderArgs.p_notes,
           };
-          const { data, error } = await rpcClient.rpc(fulfillment.tableNumber ? "create_table_order" : "create_customer_order",
-            fulfillment.tableNumber ? tableArgs : orderArgs);
+          const { data, error } = await rpcClient.rpc(
+            fulfillment.tableNumber ? "create_table_order" : "create_customer_order",
+            fulfillment.tableNumber ? tableArgs : orderArgs,
+          );
           if (error) {
             if (fulfillment.tableNumber && (error.code === "PGRST202" || error.code === "42883")) {
-              return Response.json({ error: "Pedidos por mesa ainda não estão ativados nesta loja. Chame a equipe para pedir." }, { status: 503 });
+              return Response.json(
+                {
+                  error:
+                    "Pedidos por mesa ainda não estão ativados nesta loja. Chame a equipe para pedir.",
+                },
+                { status: 503 },
+              );
             }
             const notFound = error.code === "P0002";
-            return Response.json({ error: notFound ? "Loja não encontrada ou indisponível." : "Não foi possível confirmar o pedido. Confira os itens e tente novamente." }, { status: notFound ? 404 : 400 });
+            return Response.json(
+              {
+                error: notFound
+                  ? "Loja não encontrada ou indisponível."
+                  : "Não foi possível confirmar o pedido. Confira os itens e tente novamente.",
+              },
+              { status: notFound ? 404 : 400 },
+            );
           }
-          return Response.json({ order: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+          return Response.json(
+            { order: data },
+            { status: 201, headers: { "Cache-Control": "no-store" } },
+          );
         } catch (error) {
           console.error("Failed to create customer order", error);
-          return Response.json({ error: "Serviço de pedidos temporariamente indisponível." }, { status: 503 });
+          return Response.json(
+            { error: "Serviço de pedidos temporariamente indisponível." },
+            { status: 503 },
+          );
         }
       },
     },
