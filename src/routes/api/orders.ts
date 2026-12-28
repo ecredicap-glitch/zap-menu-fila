@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseOrderBody, verifyTurnstileToken } from "../../lib/order-security";
 import { isPaymentMethod } from "../../lib/payment-methods";
 import { buildPixPayload } from "../../lib/pix";
 import { validateOrderFulfillment } from "../../lib/table-orders";
@@ -34,6 +35,7 @@ const requestSchema = z.object({
   changeForCents: z.number().nullable().optional(),
   notes: z.string().optional(),
   requestId: z.string().optional(),
+  turnstileToken: z.string().optional(),
   items: z
     .array(
       z.object({
@@ -51,12 +53,25 @@ export const Route = createFileRoute("/api/orders")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const size = Number(request.headers.get("content-length") ?? 0);
-          if (size > 32_000)
-            return Response.json({ error: "Pedido muito grande." }, { status: 413 });
-          const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+          const rawBody = await request.text();
+          const bodyCheck = parseOrderBody(rawBody);
+          if (!bodyCheck.ok) {
+            return Response.json({ error: bodyCheck.error }, { status: bodyCheck.status });
+          }
+          const parsed = requestSchema.safeParse(bodyCheck.data);
           if (!parsed.success) return Response.json({ error: "Pedido inválido." }, { status: 400 });
           const body = parsed.data;
+          const turnstileCheck = await verifyTurnstileToken(
+            body.turnstileToken,
+            request.headers.get("CF-Connecting-IP"),
+            process.env["TURNSTILE_SECRET_KEY"],
+          );
+          if (!turnstileCheck.ok) {
+            return Response.json(
+              { error: turnstileCheck.error },
+              { status: turnstileCheck.status },
+            );
+          }
           let fulfillment;
           try {
             fulfillment = validateOrderFulfillment(body.fulfillment, body.tableNumber);
