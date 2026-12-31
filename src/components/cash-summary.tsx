@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../integrations/supabase/client";
-import { isPaymentMethod, paymentLabels } from "../lib/payment-methods";
+import { paymentLabelFor } from "../lib/payment-methods";
 
 type Row = { method: string; pay_status: string; orders_count: number; total_amount_cents: number };
 const money = (cents: number) =>
@@ -74,7 +74,7 @@ export function CashSummary({ establishmentId }: { establishmentId: string }) {
             className="flex justify-between border-b border-luxury-border-subtle py-2"
           >
             <span>
-              {isPaymentMethod(row.method) ? paymentLabels[row.method] : row.method} ·{" "}
+              {paymentLabelFor(row.method)} ·{" "}
               {row.pay_status === "paid"
                 ? "Pago"
                 : row.pay_status === "pending"

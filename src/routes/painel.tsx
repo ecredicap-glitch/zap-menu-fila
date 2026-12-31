@@ -20,7 +20,7 @@ import { ConversationInbox } from "../components/conversation-inbox";
 import { ThemeToggle } from "../components/theme-toggle";
 import { authErrorMessage } from "../lib/auth-errors";
 import { OrderAlert, useOrderAlert } from "../components/order-alert";
-import { isPaymentMethod, paymentLabels } from "../lib/payment-methods";
+import { paymentLabelFor, paymentLabels, type PaymentMethod } from "../lib/payment-methods";
 import { CashSummary } from "../components/cash-summary";
 import { PaymentSettings } from "../components/payment-settings";
 import { TableQrGenerator } from "../components/table-qr-generator";
@@ -356,16 +356,25 @@ function PainelPage() {
   const [tab, setTab] = useState<
     "cozinha" | "cardapio" | "whatsapp" | "caixa" | "pagamentos" | "mesas"
   >("cozinha");
-  const markPayment = async (order: Order, paid: boolean) => {
-    if (!window.confirm(paid ? "Conferi no app do banco?" : "Desfazer a marcação de pagamento?"))
-      return;
+  const [pendingMethodByOrder, setPendingMethodByOrder] = useState<Record<string, PaymentMethod>>(
+    {},
+  );
+  const markPayment = async (order: Order, paid: boolean, chosenMethod?: PaymentMethod) => {
+    const methodToSend = chosenMethod ?? order.paymentMethod ?? null;
+    const isPix = methodToSend === "pix_on_delivery" || methodToSend === "pix_prepaid";
+    const confirmMsg = paid
+      ? isPix
+        ? "Conferi no app do banco?"
+        : "Recebeu o pagamento?"
+      : "Desfazer a marcação de pagamento?";
+    if (!window.confirm(confirmMsg)) return;
     const client = supabase as unknown as {
       rpc: (name: string, args: object) => Promise<{ error: unknown }>;
     };
     const { error } = await client.rpc("mark_order_paid", {
       p_order_id: order.id,
       p_paid: paid,
-      p_method: order.paymentMethod ?? null,
+      p_method: methodToSend,
       p_note: null,
     });
     if (error) {
@@ -376,7 +385,13 @@ function PainelPage() {
     setPersistedOrders(
       (current) =>
         current?.map((entry) =>
-          entry.id === order.id ? { ...entry, paymentStatus: paid ? "paid" : "pending" } : entry,
+          entry.id === order.id
+            ? {
+                ...entry,
+                paymentMethod: methodToSend,
+                paymentStatus: paid ? "paid" : "pending",
+              }
+            : entry,
         ) ?? current,
     );
   };
@@ -616,14 +631,7 @@ function PainelPage() {
                           ))}
                         </ul>
                         <div className="mt-3 space-y-1 text-xs">
-                          {order.paymentMethod && (
-                            <p>
-                              Pagamento:{" "}
-                              {isPaymentMethod(order.paymentMethod)
-                                ? paymentLabels[order.paymentMethod]
-                                : order.paymentMethod}
-                            </p>
-                          )}
+                          <p>Pagamento: {paymentLabelFor(order.paymentMethod)}</p>
                           {order.changeForCents != null && (
                             <p>Troco para R$ {(order.changeForCents / 100).toFixed(2)}</p>
                           )}
@@ -638,6 +646,42 @@ function PainelPage() {
                                 Aguardando pagamento · confirme o Pix antes de avançar.
                               </p>
                             )}
+                          {!order.paymentMethod && order.paymentStatus === "pending" && (
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <select
+                                className="fp-input w-auto py-1 text-xs"
+                                aria-label="Forma de pagamento recebida"
+                                value={pendingMethodByOrder[order.id] ?? "cash"}
+                                onChange={(event) =>
+                                  setPendingMethodByOrder((current) => ({
+                                    ...current,
+                                    [order.id]: event.target.value as PaymentMethod,
+                                  }))
+                                }
+                              >
+                                <option value="cash">{paymentLabels.cash}</option>
+                                <option value="card_on_delivery">
+                                  {paymentLabels.card_on_delivery}
+                                </option>
+                                <option value="pix_on_delivery">
+                                  {paymentLabels.pix_on_delivery}
+                                </option>
+                              </select>
+                              <button
+                                type="button"
+                                className="fp-button-secondary"
+                                onClick={() =>
+                                  void markPayment(
+                                    order,
+                                    true,
+                                    pendingMethodByOrder[order.id] ?? "cash",
+                                  )
+                                }
+                              >
+                                Marcar como pago
+                              </button>
+                            </div>
+                          )}
                           {order.paymentMethod && (
                             <button
                               type="button"

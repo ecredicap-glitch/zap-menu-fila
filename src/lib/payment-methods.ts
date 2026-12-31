@@ -14,6 +14,9 @@ export const paymentLabels: Record<PaymentMethod, string> = {
 export function isPaymentMethod(value: unknown): value is PaymentMethod {
   return typeof value === "string" && (paymentMethods as readonly string[]).includes(value);
 }
+export function paymentLabelFor(method: string | null | undefined): string {
+  return isPaymentMethod(method) ? paymentLabels[method] : "Pagamento não informado";
+}
 export function parseReaisToCents(value: string): number | null {
   const normalized = value.trim().replace(",", ".");
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(normalized)) return null;
