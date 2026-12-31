@@ -127,6 +127,13 @@
       "when": 1797563964415,
       "tag": "0021_privilege_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797567564415,
+      "tag": "0022_optional_payment_method",
+      "breakpoints": true
     }
   ]
 }
