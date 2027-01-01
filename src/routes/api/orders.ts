@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { orderRuleMessage } from "../../lib/order-rules";
 import { parseOrderBody, verifyTurnstileToken } from "../../lib/order-security";
 import { isPaymentMethod } from "../../lib/payment-methods";
 import { buildPixPayload } from "../../lib/pix";
@@ -11,6 +12,8 @@ interface OrderRequest {
   customerPhone?: string;
   fulfillment?: "pickup" | "delivery" | "dine_in";
   tableNumber?: string;
+  zoneId?: string;
+  zoneName?: string;
   address?: string;
   paymentMethod?: string;
   changeForCents?: number | null;
@@ -31,6 +34,8 @@ const requestSchema = z.object({
   fulfillment: z.enum(["pickup", "delivery", "dine_in"]).optional(),
   tableNumber: z.string().optional(),
   address: z.string().optional(),
+  zoneId: z.string().uuid().optional(),
+  zoneName: z.string().max(80).optional(),
   paymentMethod: z.string().optional(),
   changeForCents: z.number().nullable().optional(),
   notes: z.string().optional(),
@@ -193,11 +198,30 @@ export const Route = createFileRoute("/api/orders")({
             p_change_for_cents: orderArgs.p_change_for_cents,
             p_notes: orderArgs.p_notes,
           };
-          const { data, error } = await rpcClient.rpc(
-            fulfillment.tableNumber ? "create_table_order" : "create_customer_order",
-            fulfillment.tableNumber ? tableArgs : orderArgs,
-          );
+          const zoneName = body.zoneName?.trim();
+          const useZone =
+            fulfillment.fulfillment === "delivery" && Boolean(body.zoneId || zoneName);
+          const zoneArgs = {
+            p_slug: orderArgs.p_slug,
+            p_customer_name: orderArgs.p_customer_name,
+            p_customer_phone: orderArgs.p_customer_phone,
+            p_delivery_address: orderArgs.p_delivery_address,
+            p_items: orderArgs.p_items,
+            p_zone_id: body.zoneId ?? null,
+            p_zone_name: zoneName || null,
+            p_idempotency_key: orderArgs.p_idempotency_key,
+            p_payment_method: orderArgs.p_payment_method,
+            p_change_for_cents: orderArgs.p_change_for_cents,
+            p_notes: orderArgs.p_notes,
+          };
+          const { data, error } = fulfillment.tableNumber
+            ? await rpcClient.rpc("create_table_order", tableArgs)
+            : useZone
+              ? await rpcClient.rpc("create_delivery_order", zoneArgs)
+              : await rpcClient.rpc("create_customer_order", orderArgs);
           if (error) {
+            const ruleMessage = orderRuleMessage(error.code);
+            if (ruleMessage) return Response.json({ error: ruleMessage }, { status: 409 });
             if (fulfillment.tableNumber && (error.code === "PGRST202" || error.code === "42883")) {
               return Response.json(
                 {

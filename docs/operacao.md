@@ -112,3 +112,11 @@ Não use limite em memória no Worker (ele não é compartilhado entre instânci
 1. Crie uma regra para `POST /api/orders` (por exemplo, 10 requisições por minuto por IP).
 2. Crie regras para as rotas `GET /api/store/*` e `GET /api/orders/tracking/*` conforme o tráfego esperado.
 3. A quantidade de regras disponíveis depende do plano contratado na Cloudflare.
+
+## Taxa de entrega e horário (migration 0023)
+
+1. Faça backup e aplique `drizzle/migrations/0023_delivery_zones_and_business_hours.sql` pela ferramenta de migrations do Supabase, **antes** de publicar o Worker com esta versão (confirme também que 0020 a 0022 já estão aplicadas).
+2. No painel, aba **Entrega & horários**, o dono cadastra bairros e taxas, horários e fuso, e pode pausar os pedidos.
+3. Sem bairros não há taxa; sem dias marcados a loja fica sempre aberta.
+4. Em bairro fora da lista (quando aceito), a taxa fica "a combinar" e não entra no total nem no QR do Pix antecipado.
+5. No WhatsApp com IA, entregas de lojas com bairros cadastrados são direcionadas ao cardápio.

@@ -45,6 +45,10 @@ export const Route = createFileRoute("/api/orders/tracking/$token")({
               });
             }
           }
+          const delivery = data as unknown as {
+            delivery_fee_cents?: number | null;
+            delivery_zone_name?: string | null;
+          };
           const digits = (store?.phone ?? "").replace(/\D/g, "");
           const whatsappNumber =
             digits.length === 10 || digits.length === 11
@@ -60,6 +64,9 @@ export const Route = createFileRoute("/api/orders/tracking/$token")({
                 fulfillment: tableNumber ? "dine_in" : data.fulfillment,
                 tableNumber,
                 total: data.total_cents / 100,
+                deliveryZone: delivery.delivery_zone_name ?? null,
+                deliveryFee:
+                  delivery.delivery_fee_cents == null ? null : delivery.delivery_fee_cents / 100,
                 estimatedWaitMin: data.estimated_wait_min,
                 estimatedWaitMax: data.estimated_wait_max,
                 createdAt: data.created_at,
