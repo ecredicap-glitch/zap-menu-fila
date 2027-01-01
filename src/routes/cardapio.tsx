@@ -22,6 +22,17 @@ import {
 } from "../lib/payment-methods";
 import { ThemeToggle } from "../components/theme-toggle";
 import { parseTableNumber } from "../lib/table-orders";
+import { isStoreOpen, parseOpeningHours, type OpeningHours } from "../lib/business-hours";
+
+const OTHER_ZONE = "other";
+
+type Ordering = {
+  acceptsOrders: boolean;
+  timezone: string;
+  openingHours: OpeningHours;
+  allowUnlisted: boolean;
+  zones: Array<{ id: string; name: string; fee: number }>;
+};
 
 export const Route = createFileRoute("/cardapio")({
   head: () => ({
@@ -55,7 +66,10 @@ export function CardapioPage({
     categories: MenuCategory[];
     items: MenuItem[];
     paymentMethods: PaymentMethod[];
+    ordering: Ordering;
   } | null>(null);
+  const [zoneId, setZoneId] = useState("");
+  const [zoneName, setZoneName] = useState("");
   const [menuLoadError, setMenuLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -90,6 +104,13 @@ export function CardapioPage({
           categories: payload.categories,
           items: payload.items,
           paymentMethods: methods,
+          ordering: {
+            acceptsOrders: payload.ordering?.acceptsOrders ?? true,
+            timezone: payload.ordering?.timezone ?? "America/Sao_Paulo",
+            openingHours: parseOpeningHours(payload.ordering?.openingHours),
+            allowUnlisted: payload.ordering?.allowUnlisted ?? false,
+            zones: payload.ordering?.zones ?? [],
+          },
         });
         setPaymentMethod(methods[0] ?? "");
       })
@@ -158,7 +179,17 @@ export function CardapioPage({
     );
   };
 
-  const cartTotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const ordering = remoteMenu?.ordering;
+  const storeClosed = Boolean(
+    ordering && (!ordering.acceptsOrders || !isStoreOpen(ordering.openingHours, ordering.timezone)),
+  );
+  const isDelivery = !tableNumber && !invalidTable && deliveryType === "entrega";
+  const zones = ordering?.zones ?? [];
+  const needsZone = isDelivery && zones.length > 0;
+  const selectedZone = needsZone ? zones.find((zone) => zone.id === zoneId) : undefined;
+  const deliveryFee = selectedZone?.fee ?? 0;
+  const itemsTotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const cartTotal = itemsTotal + deliveryFee;
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCheckout = async (e: React.FormEvent) => {
@@ -178,6 +209,14 @@ export function CardapioPage({
     }
     if (!tableNumber && deliveryType === "entrega" && !address.trim()) {
       setError("Informe o endereço de entrega.");
+      return;
+    }
+    if (storeClosed) {
+      setError("A loja está fechada para pedidos no momento.");
+      return;
+    }
+    if (needsZone && !selectedZone && !(zoneId === OTHER_ZONE && zoneName.trim())) {
+      setError("Escolha o bairro de entrega.");
       return;
     }
     if (!paymentMethod || !remoteMenu?.paymentMethods.includes(paymentMethod)) {
@@ -212,6 +251,8 @@ export function CardapioPage({
                 : "pickup",
             tableNumber: tableNumber ?? undefined,
             address: !tableNumber && deliveryType === "entrega" ? address.trim() : undefined,
+            zoneId: selectedZone?.id,
+            zoneName: needsZone && zoneId === OTHER_ZONE ? zoneName.trim() : undefined,
             paymentMethod,
             changeForCents,
             notes: orderNotes.trim() || undefined,
@@ -309,6 +350,14 @@ export function CardapioPage({
           >
             Consumo no local · Mesa {tableNumber}. Seu pedido será servido nesta mesa.
           </div>
+        )}
+        {storeClosed && (
+          <p
+            role="status"
+            className="mb-5 rounded-md bg-luxury-error-layer p-4 font-bold text-luxury-support-error"
+          >
+            Estamos fechados no momento. Você pode ver o cardápio, mas não enviar pedidos.
+          </p>
         )}
         {invalidTable && (
           <p
@@ -633,6 +682,37 @@ export function CardapioPage({
                 </div>
               )}
 
+              {needsZone && (
+                <label className="block text-xs font-bold">
+                  Bairro
+                  <select
+                    className="fp-input mt-2"
+                    value={zoneId}
+                    onChange={(event) => setZoneId(event.target.value)}
+                  >
+                    <option value="">Escolha o bairro</option>
+                    {zones.map((zone) => (
+                      <option key={zone.id} value={zone.id}>
+                        {zone.name} ·{" "}
+                        {zone.fee > 0 ? `R$ ${zone.fee.toFixed(2)}` : "entrega grátis"}
+                      </option>
+                    ))}
+                    {ordering?.allowUnlisted && <option value={OTHER_ZONE}>Outro bairro</option>}
+                  </select>
+                </label>
+              )}
+              {needsZone && zoneId === OTHER_ZONE && (
+                <label className="block text-xs font-bold">
+                  Nome do bairro (taxa a combinar)
+                  <input
+                    className="fp-input mt-2"
+                    maxLength={80}
+                    value={zoneName}
+                    onChange={(event) => setZoneName(event.target.value)}
+                  />
+                </label>
+              )}
+
               <label className="block text-xs font-bold">
                 Forma de pagamento
                 <select
@@ -680,6 +760,18 @@ export function CardapioPage({
                 </p>
               )}
 
+              {needsZone && (
+                <div className="flex items-center justify-between text-xs">
+                  <span>Taxa de entrega</span>
+                  <span>
+                    {selectedZone
+                      ? `R$ ${deliveryFee.toFixed(2)}`
+                      : zoneId === OTHER_ZONE
+                        ? "a combinar"
+                        : "escolha o bairro"}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between border-t border-luxury-border-subtle pt-4 text-sm font-extrabold">
                 <span>Total</span>
                 <span className="text-lg">R$ {cartTotal.toFixed(2)}</span>
@@ -687,7 +779,7 @@ export function CardapioPage({
 
               <button
                 type="submit"
-                disabled={submitting || Boolean(menuLoadError) || !remoteMenu}
+                disabled={submitting || storeClosed || Boolean(menuLoadError) || !remoteMenu}
                 className="fp-button-primary w-full py-3.5 text-xs disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <CheckCircle2 className="h-4 w-4" />{" "}

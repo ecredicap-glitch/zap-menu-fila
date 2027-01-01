@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { orderRuleMessage } from "../../../lib/order-rules";
 import { samePhone } from "../../../lib/phone";
 import { isHumanActive, isHumanRequest } from "../../../lib/conversation-routing";
 
@@ -518,7 +519,7 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
               rpc: (
                 name: string,
                 args: Record<string, unknown>,
-              ) => Promise<{ data: unknown; error: { message: string } | null }>;
+              ) => Promise<{ data: unknown; error: { code?: string; message: string } | null }>;
             };
             const { data, error } = await rpcClient.rpc("create_customer_order", {
               p_slug: store.slug,
@@ -535,16 +536,21 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
               p_idempotency_key: `whatsapp:${current.id}:${messageId}`,
               p_conversation_id: current.id,
             });
-            if (error) throw error;
-            order = data as { code: string; tracking_token: string; estimated_wait_max: number };
-            const created = order as {
-              code: string;
-              tracking_token: string;
-              estimated_wait_max: number;
-            };
+            const ruleMessage = orderRuleMessage(error?.code);
+            if (error && !ruleMessage) throw error;
             const publicUrl = process.env["PUBLIC_APP_URL"];
             if (!publicUrl) throw new Error("PUBLIC_APP_URL is not configured");
-            assistantText = `Pedido ${created.code} confirmado! Previsão de até ${created.estimated_wait_max} min. Acompanhe por este link: ${new URL(`/acompanhar?token=${encodeURIComponent(created.tracking_token)}`, publicUrl).toString()}`;
+            if (ruleMessage) {
+              assistantText = `${ruleMessage} Confira o cardápio: ${new URL("/loja/" + encodeURIComponent(store.slug), publicUrl).toString()}`;
+            } else {
+              order = data;
+              const created = data as {
+                code: string;
+                tracking_token: string;
+                estimated_wait_max: number;
+              };
+              assistantText = `Pedido ${created.code} confirmado! Previsão de até ${created.estimated_wait_max} min. Acompanhe por este link: ${new URL(`/acompanhar?token=${encodeURIComponent(created.tracking_token)}`, publicUrl).toString()}`;
+            }
           } else {
             const aiApiKey = process.env["AI_API_KEY"];
             const aiApiUrl = process.env["AI_API_URL"] ?? "https://api.openai.com/v1";
@@ -626,7 +632,19 @@ export const Route = createFileRoute("/api/whatsapp/webhook")({
               });
               const fulfillment = candidate.fulfillment;
               const address = candidate.address?.trim() ?? "";
-              if (
+              // A taxa depende do bairro, que só o cardápio coleta.
+              const { data: zones } = await db
+                .from("delivery_zones")
+                .select("id")
+                .eq("establishment_id", integration.establishment_id)
+                .eq("is_active", true)
+                .limit(1);
+              if (fulfillment === "delivery" && zones?.length) {
+                const publicUrl = process.env["PUBLIC_APP_URL"];
+                if (!publicUrl) throw new Error("PUBLIC_APP_URL is not configured");
+                const menuUrl = new URL("/loja/" + encodeURIComponent(store.slug), publicUrl);
+                assistantText = `Para entrega, finalize pelo cardápio, onde você escolhe o bairro e vê a taxa: ${menuUrl.toString()}`;
+              } else if (
                 !canonicalItems.length ||
                 (fulfillment !== "pickup" && fulfillment !== "delivery") ||
                 (fulfillment === "delivery" && address.length < 5)

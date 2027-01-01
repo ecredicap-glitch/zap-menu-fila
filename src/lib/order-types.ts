@@ -41,6 +41,8 @@ export interface Order {
   deliveryType: "entrega" | "retirada" | "mesa";
   tableNumber?: string | null;
   address?: string;
+  deliveryZone?: string;
+  deliveryFee?: number | null;
   status: OrderStatus;
   items: OrderItem[];
   total: number;

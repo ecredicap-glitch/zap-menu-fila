@@ -103,6 +103,9 @@ function AcompanharPage() {
             }),
           ),
           total: source.total,
+          ...(source.deliveryZone
+            ? { deliveryZone: source.deliveryZone, deliveryFee: source.deliveryFee }
+            : {}),
           prepMinutes: 15,
           estimatedWaitMinutes: source.estimatedWaitMax,
           createdAt: source.createdAt,
@@ -411,6 +414,16 @@ function AcompanharPage() {
                     </li>
                   ))}
                 </ul>
+                {order.deliveryZone && (
+                  <div className="mt-4 flex justify-between gap-3 text-xs">
+                    <span>Entrega · {order.deliveryZone}</span>
+                    <span>
+                      {order.deliveryFee == null
+                        ? "a combinar"
+                        : `R$ ${order.deliveryFee.toFixed(2)}`}
+                    </span>
+                  </div>
+                )}
                 <div className="mt-4 flex justify-between border-t border-luxury-border-subtle pt-4 text-sm font-extrabold">
                   <span>Total</span>
                   <span>R$ {order.total.toFixed(2)}</span>
